@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, BarChart3 } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { KanbanBoard, type KanbanApplication, type AnswerItem } from "../kanban-board";
 import { normalizeStatus } from "@/lib/ats/pipeline";
@@ -145,9 +145,17 @@ export default async function VagaPipelinePage({
 
       <div className="mt-3 flex items-center justify-between">
         <h1 className="font-display text-display-md font-semibold text-fg">Pipeline</h1>
-        <p className="text-body-sm text-fg-muted">
-          {kanbanApplications.length} candidatura{kanbanApplications.length === 1 ? "" : "s"}
-        </p>
+        <div className="flex items-center gap-4">
+          <p className="text-body-sm text-fg-muted">
+            {kanbanApplications.length} candidatura{kanbanApplications.length === 1 ? "" : "s"}
+          </p>
+          <Link
+            href={`/vagas-admin/${job.id}/painel`}
+            className="inline-flex items-center gap-1.5 text-body-sm font-medium text-accent-600 hover:underline"
+          >
+            <BarChart3 className="h-4 w-4" /> Painel da vaga
+          </Link>
+        </div>
       </div>
       <p className="mt-1 text-body-sm text-fg-muted">
         Clique num card pra ver a análise completa. Selecione vários pra mover em bloco.

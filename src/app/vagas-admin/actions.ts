@@ -613,3 +613,45 @@ export async function updateApplicationApproach(
   revalidatePath(`/vagas-admin/${jobId}/pipeline`);
   return { ok: true, confirmedExpectedSalary: confirmed, recruiterNotes: notes };
 }
+
+/**
+ * Link do painel da vaga para o cliente (0032). Gera um token novo e revoga
+ * o anterior, se existir: assim só um link por vaga fica válido.
+ */
+export async function createClientPanelLink(jobId: string): Promise<void> {
+  const session = await requireAdmin();
+  const supabase = getSupabaseAdminClient();
+  const now = new Date().toISOString();
+
+  await supabase
+    .from("ats_job_client_panels")
+    .update({ revoked_at: now })
+    .eq("job_posting_id", jobId)
+    .is("revoked_at", null);
+
+  const token = `${crypto.randomUUID()}${crypto.randomUUID()}`.replace(/-/g, "");
+  const { error } = await supabase
+    .from("ats_job_client_panels")
+    .insert({ job_posting_id: jobId, token, created_by: session.userId });
+
+  if (error) {
+    console.error("[admin] falha ao gerar link do painel do cliente", error);
+    throw new Error("Não foi possível gerar o link.");
+  }
+  revalidatePath(`/vagas-admin/${jobId}/painel`);
+}
+
+export async function revokeClientPanelLink(jobId: string): Promise<void> {
+  await requireAdmin();
+  const supabase = getSupabaseAdminClient();
+  const { error } = await supabase
+    .from("ats_job_client_panels")
+    .update({ revoked_at: new Date().toISOString() })
+    .eq("job_posting_id", jobId)
+    .is("revoked_at", null);
+  if (error) {
+    console.error("[admin] falha ao revogar link do painel do cliente", error);
+    throw new Error("Não foi possível desativar o link.");
+  }
+  revalidatePath(`/vagas-admin/${jobId}/painel`);
+}

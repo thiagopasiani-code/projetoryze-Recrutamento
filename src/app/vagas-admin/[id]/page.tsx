@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { ArrowLeft, KanbanSquare, Pencil } from "lucide-react";
+import { ArrowLeft, BarChart3, KanbanSquare, Pencil } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -86,12 +86,20 @@ export default async function VagaAdminDetailPage({
               {applicationCount} candidatura{applicationCount === 1 ? "" : "s"} — quadro kanban por etapa, com análise de aderência.
             </p>
           </div>
-          <Button asChild>
-            <Link href={`/vagas-admin/${job.id}/pipeline`}>
-              <KanbanSquare className="h-4 w-4" />
-              Ver pipeline
-            </Link>
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="secondary">
+              <Link href={`/vagas-admin/${job.id}/painel`}>
+                <BarChart3 className="h-4 w-4" />
+                Painel da vaga
+              </Link>
+            </Button>
+            <Button asChild>
+              <Link href={`/vagas-admin/${job.id}/pipeline`}>
+                <KanbanSquare className="h-4 w-4" />
+                Ver pipeline
+              </Link>
+            </Button>
+          </div>
         </div>
       </div>
 
