@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { EditJobForm, type EditableQuestion } from "./edit-form";
+import { JOB_COMPENSATION_COLUMNS, type JobCompensation } from "@/lib/ats/compensation";
 
 export const metadata = { title: "Editar vaga — Ryze" };
 
@@ -46,6 +47,12 @@ export default async function EditarVagaPage({
     answerCounts.set(row.question_id, (answerCounts.get(row.question_id) ?? 0) + 1);
   }
 
+  const { data: compensation } = await supabase
+    .from("ats_job_compensation")
+    .select(JOB_COMPENSATION_COLUMNS)
+    .eq("job_posting_id", id)
+    .maybeSingle<JobCompensation>();
+
   const { count: applicationCount } = await supabase
     .from("ats_applications")
     .select("id", { count: "exact", head: true })
@@ -83,6 +90,7 @@ export default async function EditarVagaPage({
             requirements: job.requirements,
           }}
           initialQuestions={editableQuestions}
+          initialCompensation={compensation ?? null}
           applicationCount={applicationCount ?? 0}
         />
       </div>

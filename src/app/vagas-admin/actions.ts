@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
+import { parseJobCompensation, type JobCompensation } from "@/lib/ats/compensation";
 
 const JOB_STATUSES = ["aberta", "pausada", "encerrada"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -37,6 +38,28 @@ function randomSuffix(): string {
   return Math.random().toString(36).slice(2, 6);
 }
 
+/**
+ * Grava a remuneração da vaga (tabela privada `ats_job_compensation`, ver
+ * 0029). Upsert: a vaga pode ter sido criada antes desta tabela existir.
+ */
+async function saveJobCompensation(
+  supabase: ReturnType<typeof getSupabaseAdminClient>,
+  jobId: string,
+  compensation: JobCompensation
+): Promise<boolean> {
+  const { error } = await supabase
+    .from("ats_job_compensation")
+    .upsert(
+      { job_posting_id: jobId, ...compensation, updated_at: new Date().toISOString() },
+      { onConflict: "job_posting_id" }
+    );
+  if (error) {
+    console.error("[admin] falha ao salvar remuneração da vaga", error);
+    return false;
+  }
+  return true;
+}
+
 export async function createJobPosting(
   _prev: CreateJobPostingState,
   formData: FormData
@@ -60,6 +83,11 @@ export async function createJobPosting(
 
   if (!title || !description || !requirements) {
     return { status: "error", message: "Preencha título, descrição e requisitos." };
+  }
+
+  const compensation = parseJobCompensation(formData);
+  if (!compensation.ok) {
+    return { status: "error", message: compensation.message };
   }
 
   const supabase = getSupabaseAdminClient();
@@ -97,6 +125,10 @@ export async function createJobPosting(
   if (!jobId) {
     return { status: "error", message: "Não foi possível gerar um link único para a vaga. Tente novamente." };
   }
+
+  // A vaga já existe — falha aqui não desfaz a criação (o admin completaria
+  // em "Editar vaga"); só loga.
+  await saveJobCompensation(supabase, jobId, compensation.value);
 
   if (sourceRequestId) {
     const { error: convertError } = await supabase
@@ -266,6 +298,11 @@ export async function updateJobPosting(
     return { status: "error", message: "Preencha título, descrição e requisitos." };
   }
 
+  const compensation = parseJobCompensation(formData);
+  if (!compensation.ok) {
+    return { status: "error", message: compensation.message };
+  }
+
   const parsedQuestions = parseQuestionsPayload(String(formData.get("questions_payload") || "[]"));
   if (!parsedQuestions.ok) {
     return { status: "error", message: parsedQuestions.message };
@@ -307,6 +344,10 @@ export async function updateJobPosting(
   if (updateError) {
     console.error("[admin] falha ao editar vaga", updateError);
     return { status: "error", message: "Não foi possível salvar as alterações da vaga." };
+  }
+
+  if (!(await saveJobCompensation(supabase, jobId, compensation.value))) {
+    return { status: "error", message: "A vaga foi salva, mas não foi possível salvar a remuneração. Tente de novo." };
   }
 
   // --- Perguntas ---------------------------------------------------------

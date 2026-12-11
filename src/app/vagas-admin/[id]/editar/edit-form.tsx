@@ -7,6 +7,8 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { CompensationFields } from "@/components/ats/compensation-fields";
+import type { JobCompensation } from "@/lib/ats/compensation";
 
 const initialState: UpdateJobPostingState = { status: "idle" };
 
@@ -31,11 +33,13 @@ export function EditJobForm({
   jobId,
   initialValues,
   initialQuestions,
+  initialCompensation,
   applicationCount,
 }: {
   jobId: string;
   initialValues: { title: string; description: string; requirements: string };
   initialQuestions: EditableQuestion[];
+  initialCompensation: JobCompensation | null;
   applicationCount: number;
 }) {
   const [state, formAction, isPending] = useActionState(updateJobPosting, initialState);
@@ -126,6 +130,8 @@ export function EditJobForm({
       >
         <Textarea id="requirements" name="requirements" rows={6} defaultValue={initialValues.requirements} required />
       </FormField>
+
+      <CompensationFields initial={initialCompensation} />
 
       <div className="rounded-xl border-2 border-dashed border-accent-500/40 bg-accent-500/5 p-5">
         <div className="flex items-center gap-2.5">

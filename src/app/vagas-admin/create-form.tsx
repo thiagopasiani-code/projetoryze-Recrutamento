@@ -7,6 +7,7 @@ import { FormField } from "@/components/ui/form-field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
+import { CompensationFields } from "@/components/ats/compensation-fields";
 
 const initialState: CreateJobPostingState = { status: "idle" };
 
@@ -83,6 +84,8 @@ export function CreateJobForm({ initialValues, sourceRequestId }: CreateJobFormP
           required
         />
       </FormField>
+
+      <CompensationFields />
 
       <div className="rounded-xl border-2 border-dashed border-accent-500/40 bg-accent-500/5 p-5">
         <div className="flex items-center gap-2.5">

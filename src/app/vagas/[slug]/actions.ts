@@ -6,6 +6,7 @@ import { logAiUsage } from "@/lib/ai/usage";
 import { extractPdfText } from "@/lib/pdf";
 import { findUserIdByEmail } from "@/lib/admin/find-user-by-email";
 import { createApplicationTalentPoolEntry } from "@/lib/talent-pool";
+import { parseApplicationCandidateData } from "@/lib/ats/compensation";
 
 export interface ApplicationState {
   status: "idle" | "success" | "error";
@@ -48,8 +49,14 @@ export async function submitApplication(
   const acceptedTerms = formData.get("terms") === "on";
   const file = formData.get("resume");
 
-  if (!jobPostingId || !name || !email) {
-    return { status: "error", message: "Preencha nome e e-mail." };
+  if (!jobPostingId || !name || !email || !phone) {
+    return { status: "error", message: "Preencha nome, e-mail e WhatsApp." };
+  }
+  // Remuneração e origem (ver 0029). Validado antes do upload e da chamada de
+  // IA, pra não gastar nada com uma candidatura que vai voltar com erro.
+  const candidateData = parseApplicationCandidateData(formData);
+  if (!candidateData.ok) {
+    return { status: "error", message: candidateData.message };
   }
   // O checkbox já é `required` no HTML, mas o servidor nunca confia só na
   // validação do client (mesmo padrão do cadastro de candidato).
@@ -181,6 +188,9 @@ Responda SOMENTE com um objeto JSON válido (sem markdown, sem \`\`\`, sem texto
       phone: phone || null,
       resume_storage_path: resumeStoragePath,
       linkedin_url: linkedinUrl || null,
+      // Não entra no prompt de aderência acima: o score avalia o currículo,
+      // e salário não deve pesar nessa nota.
+      ...candidateData.value,
       score: score.score,
       score_reasoning: score.reasoning || null,
     })
