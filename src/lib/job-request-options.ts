@@ -97,6 +97,14 @@ export interface JobRequestRow {
   behavioral_traits: string[];
   particularities: string | null;
   candidate_differential: string | null;
+  // Estruturados (0030) — mesmo formato de ats_job_compensation.
+  city?: string | null;
+  work_model?: string | null;
+  contract_type?: string | null;
+  salary_min?: number | null;
+  salary_max?: number | null;
+  benefit_items?: string[] | null;
+  meal_allowance?: number | null;
   status: "pendente" | "em_revisao" | "convertida" | "arquivada";
   converted_job_posting_id: string | null;
   created_at: string;

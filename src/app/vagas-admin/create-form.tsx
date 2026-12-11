@@ -8,16 +8,19 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { CompensationFields } from "@/components/ats/compensation-fields";
+import type { JobCompensation } from "@/lib/ats/compensation";
 
 const initialState: CreateJobPostingState = { status: "idle" };
 
 interface CreateJobFormProps {
   initialValues?: { title: string; description: string; requirements: string };
+  /** Remuneração vinda da abertura de vaga (campos estruturados de 0030). */
+  initialCompensation?: Partial<JobCompensation>;
   /** Presente quando a vaga nasce de uma solicitação de abertura revisada — marca a solicitação como convertida e a vaga nasce "pausada" (ver actions.ts). */
   sourceRequestId?: string;
 }
 
-export function CreateJobForm({ initialValues, sourceRequestId }: CreateJobFormProps) {
+export function CreateJobForm({ initialValues, initialCompensation, sourceRequestId }: CreateJobFormProps) {
   const [state, formAction, isPending] = useActionState(createJobPosting, initialState);
   const formRef = useRef<HTMLFormElement>(null);
   const wasPending = useRef(false);
@@ -85,7 +88,7 @@ export function CreateJobForm({ initialValues, sourceRequestId }: CreateJobFormP
         />
       </FormField>
 
-      <CompensationFields />
+      <CompensationFields initial={initialCompensation} />
 
       <div className="rounded-xl border-2 border-dashed border-accent-500/40 bg-accent-500/5 p-5">
         <div className="flex items-center gap-2.5">

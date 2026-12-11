@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Select } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
+import { BENEFITS, CONTRACT_TYPES, WORK_MODELS, formatMoney } from "@/lib/ats/compensation";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -47,6 +48,13 @@ type PartialRequest = Partial<
     | "behavioral_traits"
     | "particularities"
     | "candidate_differential"
+    | "city"
+    | "work_model"
+    | "contract_type"
+    | "salary_min"
+    | "salary_max"
+    | "benefit_items"
+    | "meal_allowance"
   >
 >;
 
@@ -120,17 +128,88 @@ export function JobRequestFields({ initial, required, showCompanyName = true }: 
             ))}
           </Select>
         </FormField>
-        <FormField label="Composição salarial (R$)" htmlFor="salary_composition" required={required}>
-          <Input
-            id="salary_composition"
-            name="salary_composition"
-            defaultValue={initial.salary_composition ?? ""}
-            required={required}
-          />
+        <div className="grid gap-4 sm:grid-cols-3">
+          <FormField label="Cidade da vaga" htmlFor="city" required={required}>
+            <Input id="city" name="city" placeholder="Ex: Vitória/ES" defaultValue={initial.city ?? ""} required={required} />
+          </FormField>
+          <FormField label="Regime" htmlFor="contract_type" required={required}>
+            <Select id="contract_type" name="contract_type" defaultValue={initial.contract_type ?? ""} required={required}>
+              <option value="">Selecione</option>
+              {CONTRACT_TYPES.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+          <FormField label="Modelo de trabalho" htmlFor="work_model" required={required}>
+            <Select id="work_model" name="work_model" defaultValue={initial.work_model ?? ""} required={required}>
+              <option value="">Selecione</option>
+              {WORK_MODELS.map((o) => (
+                <option key={o.value} value={o.value}>
+                  {o.label}
+                </option>
+              ))}
+            </Select>
+          </FormField>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Salário mínimo da faixa (R$/mês bruto)" htmlFor="salary_min">
+            <Input
+              id="salary_min"
+              name="salary_min"
+              inputMode="decimal"
+              placeholder="Ex: 2.800,00"
+              defaultValue={formatMoney(initial.salary_min)}
+            />
+          </FormField>
+          <FormField label="Salário máximo da faixa (R$/mês bruto)" htmlFor="salary_max" required={required}>
+            <Input
+              id="salary_max"
+              name="salary_max"
+              inputMode="decimal"
+              placeholder="Ex: 3.500,00"
+              defaultValue={formatMoney(initial.salary_max)}
+              required={required}
+            />
+          </FormField>
+        </div>
+        <FormField
+          label="Detalhes da remuneração"
+          htmlFor="salary_composition"
+          helperText="Opcional. Ex: fixo + comissão, adicional noturno."
+        >
+          <Input id="salary_composition" name="salary_composition" defaultValue={initial.salary_composition ?? ""} />
         </FormField>
-        <FormField label="Benefícios" htmlFor="benefits" required={required}>
-          <Textarea id="benefits" name="benefits" rows={2} defaultValue={initial.benefits ?? ""} required={required} />
-        </FormField>
+        <div>
+          <p className="text-body-sm font-medium text-fg">Benefícios oferecidos</p>
+          <div className="mt-2 grid gap-2 sm:grid-cols-3">
+            {BENEFITS.map((b) => (
+              <Checkbox
+                key={b.value}
+                id={`benefit-item-${b.value}`}
+                name="benefit_items"
+                value={b.value}
+                defaultChecked={(initial.benefit_items ?? []).includes(b.value)}
+                label={b.label}
+              />
+            ))}
+          </div>
+        </div>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <FormField label="Valor do VR/VA (R$/mês)" htmlFor="meal_allowance" helperText="Opcional">
+            <Input
+              id="meal_allowance"
+              name="meal_allowance"
+              inputMode="decimal"
+              placeholder="Ex: 600,00"
+              defaultValue={formatMoney(initial.meal_allowance)}
+            />
+          </FormField>
+          <FormField label="Outros benefícios" htmlFor="benefits" helperText="Opcional. Ex: Gympass, auxílio home office.">
+            <Input id="benefits" name="benefits" defaultValue={initial.benefits ?? ""} />
+          </FormField>
+        </div>
         <FormField label="Premiação (caso exista)" htmlFor="bonus">
           <Input id="bonus" name="bonus" defaultValue={initial.bonus ?? ""} />
         </FormField>

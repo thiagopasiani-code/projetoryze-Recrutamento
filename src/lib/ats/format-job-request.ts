@@ -14,7 +14,9 @@ import {
 export function buildDescriptionDraft(req: JobRequestRow): string {
   const lines: string[] = [];
 
-  if (req.salary_composition) lines.push(`Composição salarial: ${req.salary_composition}`);
+  // Salário fica de fora de propósito: a faixa vai para o bloco protegido
+  // "Remuneração e condições" (ats_job_compensation) e só aparece no anúncio
+  // se o admin marcar "Mostrar no anúncio".
   if (req.benefits) lines.push(`Benefícios: ${req.benefits}`);
   if (req.bonus) lines.push(`Premiação: ${req.bonus}`);
   if (req.work_schedule) lines.push(`Horário de trabalho: ${req.work_schedule}`);

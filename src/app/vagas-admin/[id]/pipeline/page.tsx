@@ -35,10 +35,17 @@ export default async function VagaPipelinePage({
   const { data: applications } = await supabase
     .from("ats_applications")
     .select(
-      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id"
+      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id, city, employment_status, current_salary, expected_salary, confirmed_expected_salary, current_benefits, availability, source, recruiter_notes"
     )
     .eq("job_posting_id", id)
     .order("score", { ascending: false, nullsFirst: false });
+
+  // Teto da vaga (tabela privada, ver 0029) — base da cor de pretensão nos cards.
+  const { data: compensation } = await supabase
+    .from("ats_job_compensation")
+    .select("salary_min, salary_max")
+    .eq("job_posting_id", id)
+    .maybeSingle();
 
   // Inclui perguntas arquivadas de propósito: elas saíram do formulário
   // público, mas quem respondeu antes do arquivamento continua com a resposta
@@ -113,6 +120,15 @@ export default async function VagaPipelinePage({
         // nota e as das candidaturas novas saíram de réguas diferentes — e o
         // kanban ordena por nota.
         jobEditedAfterApplication: new Date(job.content_updated_at) > new Date(app.created_at),
+        city: app.city,
+        employmentStatus: app.employment_status,
+        currentSalary: app.current_salary,
+        expectedSalary: app.expected_salary,
+        confirmedExpectedSalary: app.confirmed_expected_salary,
+        currentBenefits: app.current_benefits ?? [],
+        availability: app.availability,
+        source: app.source,
+        recruiterNotes: app.recruiter_notes,
       };
     })
   );
@@ -135,10 +151,24 @@ export default async function VagaPipelinePage({
       <p className="mt-1 text-body-sm text-fg-muted">
         Clique num card pra ver a análise completa. Selecione vários pra mover em bloco.
       </p>
+      {!compensation?.salary_max && (
+        <p className="mt-3 rounded-md bg-bg-surface-2 px-4 py-3 text-body-sm text-fg-muted">
+          Esta vaga ainda não tem teto salarial. Preencha em{" "}
+          <Link href={`/vagas-admin/${job.id}/editar`} className="font-medium text-accent-600 underline underline-offset-2">
+            Editar vaga
+          </Link>{" "}
+          para ver nos cards se a pretensão de cada candidato cabe na faixa.
+        </p>
+      )}
 
       {kanbanApplications.length > 0 ? (
         <div className="mt-6">
-          <KanbanBoard jobId={job.id} applications={kanbanApplications} />
+          <KanbanBoard
+            jobId={job.id}
+            applications={kanbanApplications}
+            salaryMin={compensation?.salary_min ?? null}
+            salaryMax={compensation?.salary_max ?? null}
+          />
         </div>
       ) : (
         <p className="mt-6 rounded-xl border border-border bg-bg-surface p-8 text-center text-body-sm text-fg-muted">

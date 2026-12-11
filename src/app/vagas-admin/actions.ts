@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
-import { parseJobCompensation, type JobCompensation } from "@/lib/ats/compensation";
+import { isPlausibleMonthly, parseJobCompensation, parseMoney, type JobCompensation } from "@/lib/ats/compensation";
 
 const JOB_STATUSES = ["aberta", "pausada", "encerrada"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
@@ -525,4 +525,53 @@ export async function updateApplicationStatus(
   }
 
   revalidatePath(`/vagas-admin/${jobId}`);
+}
+
+export interface ApproachResult {
+  ok: boolean;
+  message?: string;
+  confirmedExpectedSalary?: number | null;
+  recruiterNotes?: string | null;
+}
+
+/**
+ * Salva o que o recrutador descobriu na abordagem: pretensão confirmada e
+ * anotações livres (0030). A pretensão digitada pelo candidato no formulário
+ * nunca é sobrescrita — a confirmada fica ao lado e passa a valer nas
+ * comparações com o teto.
+ */
+export async function updateApplicationApproach(
+  applicationId: string,
+  jobId: string,
+  confirmedSalaryRaw: string,
+  notesRaw: string
+): Promise<ApproachResult> {
+  await requireAdmin();
+
+  const raw = confirmedSalaryRaw.trim();
+  const confirmed = raw ? parseMoney(raw) : null;
+  if (raw && (confirmed === null || !isPlausibleMonthly(confirmed))) {
+    return { ok: false, message: "Informe a pretensão confirmada em reais por mês (ex: 3.500,00)." };
+  }
+  const notes = notesRaw.trim() || null;
+
+  const supabase = getSupabaseAdminClient();
+  const { error } = await supabase
+    .from("ats_applications")
+    .update({
+      confirmed_expected_salary: confirmed,
+      recruiter_notes: notes,
+      recruiter_notes_updated_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", applicationId)
+    .eq("job_posting_id", jobId);
+
+  if (error) {
+    console.error("[admin] falha ao salvar dados da abordagem", error);
+    return { ok: false, message: "Não foi possível salvar agora. Tente de novo." };
+  }
+
+  revalidatePath(`/vagas-admin/${jobId}/pipeline`);
+  return { ok: true, confirmedExpectedSalary: confirmed, recruiterNotes: notes };
 }

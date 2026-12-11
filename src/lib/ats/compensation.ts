@@ -140,8 +140,12 @@ export const JOB_COMPENSATION_COLUMNS =
 
 type CompensationParse = { ok: true; value: JobCompensation } | { ok: false; message: string };
 
-/** Lê o bloco "Remuneração e condições" do formulário de vaga (criar ou editar). */
-export function parseJobCompensation(formData: FormData): CompensationParse {
+/**
+ * Lê o bloco "Remuneração e condições" do formulário de vaga (criar ou
+ * editar). `benefitsField` existe porque o formulário de abertura de vaga já
+ * tem um campo de texto chamado `benefits`.
+ */
+export function parseJobCompensation(formData: FormData, benefitsField = "benefits"): CompensationParse {
   const text = (name: string) => String(formData.get(name) || "").trim() || null;
 
   const salaryMinRaw = text("salary_min");
@@ -172,7 +176,7 @@ export function parseJobCompensation(formData: FormData): CompensationParse {
       contract_type: oneOf(CONTRACT_TYPES, formData.get("contract_type")),
       salary_min,
       salary_max,
-      benefits: parseBenefits(formData.getAll("benefits")),
+      benefits: parseBenefits(formData.getAll(benefitsField)),
       meal_allowance,
       benefits_notes: text("benefits_notes"),
       show_salary: formData.get("show_salary") === "on",
@@ -226,6 +230,52 @@ export function parseApplicationCandidateData(formData: FormData): CandidatePars
       current_benefits: parseBenefits(formData.getAll("current_benefits")),
       availability,
       source,
+    },
+  };
+}
+
+// --- Comparação com o teto -------------------------------------------------
+
+export type CeilingFit = "dentro" | "ate_10" | "acima_10" | "sem_dado";
+
+/** Até o teto = dentro; até 10% acima = negociável; mais que isso = fora. */
+export function ceilingFit(expected: number | null, ceiling: number | null): CeilingFit {
+  if (expected === null || ceiling === null || ceiling <= 0) return "sem_dado";
+  if (expected <= ceiling) return "dentro";
+  if (expected <= ceiling * 1.1) return "ate_10";
+  return "acima_10";
+}
+
+export const CEILING_FIT_LABEL: Record<CeilingFit, string> = {
+  dentro: "Dentro da faixa",
+  ate_10: "Até 10% acima do teto",
+  acima_10: "Mais de 10% acima do teto",
+  sem_dado: "Sem dado para comparar",
+};
+
+/** Variação percentual de `from` para `to`, arredondada. `null` sem dado. */
+export function percentChange(from: number | null, to: number | null): number | null {
+  if (from === null || to === null || from <= 0) return null;
+  return Math.round(((to - from) / from) * 100);
+}
+
+/** Campos estruturados da abertura de vaga (0030), no formato das colunas de `ats_job_requests`. */
+export function parseJobRequestCompensation(formData: FormData):
+  | { ok: true; value: Record<string, unknown> }
+  | { ok: false; message: string } {
+  const parsed = parseJobCompensation(formData, "benefit_items");
+  if (!parsed.ok) return parsed;
+  const c = parsed.value;
+  return {
+    ok: true,
+    value: {
+      city: c.city,
+      work_model: c.work_model,
+      contract_type: c.contract_type,
+      salary_min: c.salary_min,
+      salary_max: c.salary_max,
+      benefit_items: c.benefits,
+      meal_allowance: c.meal_allowance,
     },
   };
 }

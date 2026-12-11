@@ -7,6 +7,7 @@ import { JobStatusSelect } from "./job-status-select";
 import type { JobStatus } from "./actions";
 import type { JobRequestRow } from "@/lib/job-request-options";
 import { buildDescriptionDraft, buildRequirementsDraft } from "@/lib/ats/format-job-request";
+import type { JobCompensation } from "@/lib/ats/compensation";
 
 export const metadata = { title: "Vagas — Ryze" };
 
@@ -32,6 +33,7 @@ export default async function VagasAdminPage({
   // abertura de vaga já revisada (ver src/app/vagas-admin/aberturas) — só
   // se ela ainda não foi convertida (evita prefill de algo já usado).
   let prefill: { title: string; description: string; requirements: string } | undefined;
+  let prefillCompensation: Partial<JobCompensation> | undefined;
   if (fromRequest) {
     const { data: request } = await supabase
       .from("ats_job_requests")
@@ -46,6 +48,17 @@ export default async function VagasAdminPage({
         description: buildDescriptionDraft(request),
         requirements: buildRequirementsDraft(request),
       };
+      prefillCompensation = {
+        client_name: request.company_name,
+        city: request.city ?? null,
+        work_model: request.work_model ?? null,
+        contract_type: request.contract_type ?? null,
+        salary_min: request.salary_min ?? null,
+        salary_max: request.salary_max ?? null,
+        benefits: request.benefit_items ?? [],
+        meal_allowance: request.meal_allowance ?? null,
+        benefits_notes: [request.benefits, request.bonus].filter(Boolean).join(" · ") || null,
+      };
     }
   }
 
@@ -56,7 +69,11 @@ export default async function VagasAdminPage({
       <div className="mt-6 rounded-xl border border-border bg-bg-surface p-6">
         <h2 className="font-display text-heading-md font-semibold text-fg">Nova vaga</h2>
         <div className="mt-4">
-          <CreateJobForm initialValues={prefill} sourceRequestId={prefill ? fromRequest : undefined} />
+          <CreateJobForm
+            initialValues={prefill}
+            initialCompensation={prefillCompensation}
+            sourceRequestId={prefill ? fromRequest : undefined}
+          />
         </div>
       </div>
 

@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { CopyButton } from "@/components/ui/copy-button";
 import { ArchiveButton } from "./archive-button";
+import { BENEFITS, CONTRACT_TYPES, WORK_MODELS, formatMoney, labelOf } from "@/lib/ats/compensation";
 
 export const metadata: Metadata = { title: "Solicitação de Abertura de Vaga — Ryze" };
 
@@ -122,6 +123,20 @@ export default async function AberturaDetailPage({ params }: { params: Promise<{
             <dl className="mt-4 grid gap-4 sm:grid-cols-2">
               <Field label="Cargo buscado" value={request.job_title} />
               <Field label="Situação" value={jobStatusLabel(request.job_status)} />
+              <Field label="Cidade" value={request.city} />
+              <Field label="Regime / modelo" value={[labelOf(CONTRACT_TYPES, request.contract_type), labelOf(WORK_MODELS, request.work_model)].filter(Boolean).join(" · ")} />
+              <Field
+                label="Faixa salarial (R$/mês)"
+                value={
+                  request.salary_min || request.salary_max
+                    ? `${request.salary_min ? formatMoney(request.salary_min) : "—"} a ${request.salary_max ? formatMoney(request.salary_max) : "—"}`
+                    : null
+                }
+              />
+              <Field
+                label="Benefícios marcados"
+                value={(request.benefit_items ?? []).map((b) => labelOf(BENEFITS, b)).join(", ") + (request.meal_allowance ? ` (VR/VA R$ ${formatMoney(request.meal_allowance)})` : "")}
+              />
               <Field label="Composição salarial" value={request.salary_composition} />
               <Field label="Horário de trabalho" value={request.work_schedule} />
               <Field label="Benefícios" value={request.benefits} />

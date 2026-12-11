@@ -1,18 +1,129 @@
 "use client";
 
-import { useEffect } from "react";
-import { X, ExternalLink, FileDown, Info } from "lucide-react";
+import { useEffect, useState, useTransition } from "react";
+import { X, ExternalLink, FileDown, Info, Save } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { STAGES, type KanbanApplication } from "./kanban-board";
-import type { ApplicationStatus } from "../actions";
+import { updateApplicationApproach, type ApplicationStatus } from "../actions";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { Button } from "@/components/ui/button";
+import { SalaryFitBadge } from "@/components/ats/salary-fit-badge";
+import {
+  AVAILABILITIES,
+  BENEFITS,
+  EMPLOYMENT_STATUSES,
+  SOURCES,
+  formatMoney,
+  labelOf,
+  percentChange,
+} from "@/lib/ats/compensation";
 
 interface CandidateDetailModalProps {
   application: KanbanApplication;
+  jobId: string;
+  salaryMin: number | null;
+  salaryMax: number | null;
   onClose: () => void;
   onStatusChange: (applicationId: string, next: ApplicationStatus) => void;
+  onApproachSaved: (applicationId: string, confirmed: number | null, notes: string | null) => void;
 }
 
-export function CandidateDetailModal({ application, onClose, onStatusChange }: CandidateDetailModalProps) {
+function InfoItem({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <dt className="text-caption font-medium uppercase tracking-wide text-fg-muted">{label}</dt>
+      <dd className="mt-0.5 text-body-sm text-fg">{children || "Não informado"}</dd>
+    </div>
+  );
+}
+
+function money(value: number | null): string | null {
+  return value === null ? null : `R$ ${formatMoney(value)}`;
+}
+
+/** Pretensão confirmada e anotações da abordagem — salvas à parte do formulário do candidato. */
+function ApproachForm({
+  application,
+  jobId,
+  onSaved,
+}: {
+  application: KanbanApplication;
+  jobId: string;
+  onSaved: (confirmed: number | null, notes: string | null) => void;
+}) {
+  const [confirmed, setConfirmed] = useState(formatMoney(application.confirmedExpectedSalary));
+  const [notes, setNotes] = useState(application.recruiterNotes ?? "");
+  const [feedback, setFeedback] = useState<{ ok: boolean; message: string } | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  function save() {
+    setFeedback(null);
+    startTransition(async () => {
+      const result = await updateApplicationApproach(application.id, jobId, confirmed, notes);
+      if (result.ok) {
+        onSaved(result.confirmedExpectedSalary ?? null, result.recruiterNotes ?? null);
+        setFeedback({ ok: true, message: "Salvo." });
+      } else {
+        setFeedback({ ok: false, message: result.message ?? "Não foi possível salvar." });
+      }
+    });
+  }
+
+  return (
+    <div className="mt-6 rounded-lg border border-border p-4">
+      <h3 className="font-display text-heading-sm font-semibold text-fg">Abordagem</h3>
+      <p className="mt-1 text-body-sm text-fg-muted">
+        O que você confirmou na conversa. A pretensão confirmada passa a valer no lugar da digitada pelo candidato.
+      </p>
+      <label htmlFor="confirmed_expected_salary" className="mt-3 block text-body-sm font-medium text-fg">
+        Pretensão confirmada (R$/mês bruto)
+      </label>
+      <Input
+        id="confirmed_expected_salary"
+        inputMode="decimal"
+        value={confirmed}
+        onChange={(e) => setConfirmed(e.target.value)}
+        placeholder="Ex: 3.300,00"
+        className="mt-1.5 max-w-xs"
+      />
+      <label htmlFor="recruiter_notes" className="mt-3 block text-body-sm font-medium text-fg">
+        Anotações
+      </label>
+      <Textarea
+        id="recruiter_notes"
+        rows={4}
+        value={notes}
+        onChange={(e) => setNotes(e.target.value)}
+        placeholder="Ex: aceita negociar benefícios; aviso prévio de 30 dias; prefere híbrido."
+        className="mt-1.5"
+      />
+      <div className="mt-3 flex items-center gap-3">
+        <Button type="button" size="sm" onClick={save} loading={isPending}>
+          <Save className="h-3.5 w-3.5" />
+          Salvar abordagem
+        </Button>
+        {feedback && (
+          <span className={feedback.ok ? "text-body-sm text-accent-600" : "text-body-sm text-error"}>
+            {feedback.message}
+          </span>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function CandidateDetailModal({
+  application,
+  jobId,
+  salaryMin,
+  salaryMax,
+  onClose,
+  onStatusChange,
+  onApproachSaved,
+}: CandidateDetailModalProps) {
+  const effectiveExpected = application.confirmedExpectedSalary ?? application.expectedSalary;
+  const raise = percentChange(application.currentSalary, effectiveExpected);
   useEffect(() => {
     function handleKeyDown(e: KeyboardEvent) {
       if (e.key === "Escape") onClose();
@@ -98,6 +209,42 @@ export function CandidateDetailModal({ application, onClose, onStatusChange }: C
             ))}
           </Select>
         </div>
+
+        <div className="mt-6">
+          <h3 className="font-display text-heading-sm font-semibold text-fg">Remuneração e disponibilidade</h3>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-fg-muted">
+            <SalaryFitBadge expected={effectiveExpected} ceiling={salaryMax} />
+            {salaryMax !== null ? (
+              <span>
+                Faixa da vaga: {salaryMin !== null ? `R$ ${formatMoney(salaryMin)} a ` : "até "}R$ {formatMoney(salaryMax)}
+              </span>
+            ) : (
+              <span>Vaga sem teto salarial cadastrado.</span>
+            )}
+          </div>
+          <dl className="mt-3 grid gap-3 sm:grid-cols-3">
+            <InfoItem label="Salário atual">{money(application.currentSalary)}</InfoItem>
+            <InfoItem label="Pretensão (formulário)">{money(application.expectedSalary)}</InfoItem>
+            <InfoItem label="Pretensão confirmada">{money(application.confirmedExpectedSalary)}</InfoItem>
+            <InfoItem label="Aumento pedido">
+              {raise !== null ? `${raise > 0 ? "+" : ""}${raise}% sobre o atual` : null}
+            </InfoItem>
+            <InfoItem label="Situação">{labelOf(EMPLOYMENT_STATUSES, application.employmentStatus)}</InfoItem>
+            <InfoItem label="Disponibilidade">{labelOf(AVAILABILITIES, application.availability)}</InfoItem>
+            <InfoItem label="Cidade">{application.city}</InfoItem>
+            <InfoItem label="Canal de origem">{labelOf(SOURCES, application.source)}</InfoItem>
+            <InfoItem label="Benefícios atuais">
+              {application.currentBenefits.map((b) => labelOf(BENEFITS, b)).join(", ")}
+            </InfoItem>
+          </dl>
+        </div>
+
+        <ApproachForm
+          key={application.id}
+          application={application}
+          jobId={jobId}
+          onSaved={(confirmed, notes) => onApproachSaved(application.id, confirmed, notes)}
+        />
 
         {application.jobEditedAfterApplication && (
           <p className="mt-5 flex items-start gap-2 rounded-md bg-bg-surface-2 px-4 py-3 text-body-sm text-fg-muted">

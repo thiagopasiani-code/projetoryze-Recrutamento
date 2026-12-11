@@ -2,6 +2,7 @@
 
 import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { parseJobRequestCompensation } from "@/lib/ats/compensation";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
@@ -44,6 +45,11 @@ export async function createJobOpeningRequest(
   const requiresExperienceRaw = formData.get("requires_experience");
   const requiresPcdRaw = formData.get("requires_pcd");
 
+  const compensation = parseJobRequestCompensation(formData);
+  if (!compensation.ok) {
+    return { status: "error", message: compensation.message };
+  }
+
   const supabase = getSupabaseAdminClient();
   const token = crypto.randomUUID();
 
@@ -70,6 +76,7 @@ export async function createJobOpeningRequest(
     behavioral_traits: behavioralTraits,
     particularities: get("particularities"),
     candidate_differential: get("candidate_differential"),
+    ...compensation.value,
     created_by: session.userId,
   });
 

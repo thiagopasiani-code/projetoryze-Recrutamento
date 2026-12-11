@@ -6,6 +6,8 @@ import { Select } from "@/components/ui/select";
 import { Button } from "@/components/ui/button";
 import { CandidateDetailModal } from "./candidate-detail-modal";
 import { cn } from "@/lib/utils";
+import { SalaryFitBadge } from "@/components/ats/salary-fit-badge";
+import { SOURCES, labelOf } from "@/lib/ats/compensation";
 
 export interface AnswerItem {
   question: string;
@@ -29,6 +31,17 @@ export interface KanbanApplication {
   answers: AnswerItem[];
   /** Descrição/requisitos da vaga mudaram depois deste envio — a nota de aderência saiu de outra régua. */
   jobEditedAfterApplication: boolean;
+  // Dados do formulário (0029) — null em candidaturas anteriores.
+  city: string | null;
+  employmentStatus: string | null;
+  currentSalary: number | null;
+  expectedSalary: number | null;
+  /** Pretensão confirmada na abordagem (0030). Quando existe, é a que vale. */
+  confirmedExpectedSalary: number | null;
+  currentBenefits: string[];
+  availability: string | null;
+  source: string | null;
+  recruiterNotes: string | null;
 }
 
 export const STAGES: { key: ApplicationStatus; label: string }[] = [
@@ -43,9 +56,13 @@ export const STAGES: { key: ApplicationStatus; label: string }[] = [
 export function KanbanBoard({
   jobId,
   applications: initialApplications,
+  salaryMin,
+  salaryMax,
 }: {
   jobId: string;
   applications: KanbanApplication[];
+  salaryMin: number | null;
+  salaryMax: number | null;
 }) {
   // Estado local otimista — a troca de coluna precisa parecer instantânea;
   // `revalidatePath` na Server Action já mantém o servidor consistente, mas
@@ -63,6 +80,12 @@ export function KanbanBoard({
     startTransition(async () => {
       await updateApplicationStatus(applicationId, jobId, next);
     });
+  }
+
+  function handleApproachSaved(applicationId: string, confirmedExpectedSalary: number | null, recruiterNotes: string | null) {
+    setApplications((prev) =>
+      prev.map((a) => (a.id === applicationId ? { ...a, confirmedExpectedSalary, recruiterNotes } : a))
+    );
   }
 
   function toggleSelected(applicationId: string) {
@@ -170,6 +193,19 @@ export function KanbanBoard({
                           </span>
                         )}
                       </div>
+                      {(app.expectedSalary !== null || app.source) && (
+                        <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                          <SalaryFitBadge
+                            expected={app.confirmedExpectedSalary ?? app.expectedSalary}
+                            ceiling={salaryMax}
+                          />
+                          {app.source && (
+                            <span className="rounded-full bg-bg-surface-2 px-2 py-0.5 text-caption text-fg-muted">
+                              {labelOf(SOURCES, app.source)}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
                   <div className="mt-2.5 pl-[1.375rem]">
@@ -201,6 +237,10 @@ export function KanbanBoard({
           application={selected}
           onClose={() => setSelectedId(null)}
           onStatusChange={handleStatusChange}
+          onApproachSaved={handleApproachSaved}
+          jobId={jobId}
+          salaryMin={salaryMin}
+          salaryMax={salaryMax}
         />
       )}
     </div>

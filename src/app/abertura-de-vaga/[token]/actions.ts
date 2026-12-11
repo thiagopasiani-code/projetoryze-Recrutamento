@@ -1,5 +1,6 @@
 "use server";
 
+import { parseJobRequestCompensation } from "@/lib/ats/compensation";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   JOB_STATUS_OPTIONS,
@@ -72,8 +73,6 @@ export async function submitJobOpeningRequest(
     !requesterManager ||
     !jobTitle ||
     !jobStatus ||
-    !salaryComposition ||
-    !benefits ||
     !workSchedule ||
     !educationLevel ||
     !technicalKnowledge ||
@@ -101,6 +100,15 @@ export async function submitJobOpeningRequest(
     return { status: "error", message: "É necessário aceitar o Termo de Compromisso para enviar." };
   }
 
+  const compensation = parseJobRequestCompensation(formData);
+  if (!compensation.ok) {
+    return { status: "error", message: compensation.message };
+  }
+  const structured = compensation.value;
+  if (!structured.city || !structured.work_model || !structured.contract_type || structured.salary_max === null) {
+    return { status: "error", message: "Informe cidade, regime, modelo de trabalho e o salário máximo da faixa." };
+  }
+
   const { error } = await supabase
     .from("ats_job_requests")
     .update({
@@ -111,8 +119,9 @@ export async function submitJobOpeningRequest(
       requester_manager: requesterManager,
       job_title: jobTitle,
       job_status: jobStatus,
-      salary_composition: salaryComposition,
-      benefits,
+      salary_composition: salaryComposition || null,
+      benefits: benefits || null,
+      ...structured,
       bonus: bonus || null,
       work_schedule: workSchedule,
       requires_experience: requiresExperience,
