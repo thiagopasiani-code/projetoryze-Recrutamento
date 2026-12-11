@@ -4,20 +4,20 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
+import {
+  APPLICATION_STATUSES,
+  NO_REJECTION_EMAIL_REASONS,
+  isRejectionReason,
+  type ApplicationStatus,
+} from "@/lib/ats/pipeline";
 import { isPlausibleMonthly, parseJobCompensation, parseMoney, type JobCompensation } from "@/lib/ats/compensation";
 
 const JOB_STATUSES = ["aberta", "pausada", "encerrada"] as const;
 export type JobStatus = (typeof JOB_STATUSES)[number];
 
-const APPLICATION_STATUSES = [
-  "triagem",
-  "contato",
-  "entrevista_ryze",
-  "entrevista_rh",
-  "contratado",
-  "rejeitado",
-] as const;
-export type ApplicationStatus = (typeof APPLICATION_STATUSES)[number];
+// Etapas e motivos vivem em src/lib/ats/pipeline.ts (fonte única com o kanban
+// e o painel). Re-exportado aqui só o tipo, para os imports existentes.
+export type { ApplicationStatus } from "@/lib/ats/pipeline";
 
 export interface CreateJobPostingState {
   status: "idle" | "error";
@@ -498,21 +498,43 @@ export async function updateJobPostingStatus(jobId: string, status: string): Pro
   revalidatePath(`/vagas-admin/${jobId}`);
 }
 
+/**
+ * Move a candidatura de etapa. Rejeitar exige um motivo da lista (0031), e
+ * toda mudança real de etapa vira uma linha em `ats_application_stage_events`
+ * — é o histórico que mede tempo por etapa e funil no painel da vaga.
+ */
 export async function updateApplicationStatus(
   applicationId: string,
   jobId: string,
-  status: string
+  status: string,
+  rejectionReason?: string | null
 ): Promise<void> {
-  await requireAdmin();
+  const session = await requireAdmin();
 
   if (!APPLICATION_STATUSES.includes(status as ApplicationStatus)) {
     throw new Error("Status inválido.");
   }
+  if (status === "rejeitado" && !isRejectionReason(rejectionReason)) {
+    throw new Error("Escolha o motivo da rejeição.");
+  }
+  const reason = status === "rejeitado" ? (rejectionReason as string) : null;
 
   const supabase = getSupabaseAdminClient();
+
+  const { data: current } = await supabase
+    .from("ats_applications")
+    .select("pipeline_status, rejection_reason")
+    .eq("id", applicationId)
+    .eq("job_posting_id", jobId)
+    .maybeSingle();
+
+  if (!current) {
+    throw new Error("Candidatura não encontrada.");
+  }
+
   const { error } = await supabase
     .from("ats_applications")
-    .update({ pipeline_status: status, updated_at: new Date().toISOString() })
+    .update({ pipeline_status: status, rejection_reason: reason, updated_at: new Date().toISOString() })
     .eq("id", applicationId);
 
   if (error) {
@@ -520,7 +542,23 @@ export async function updateApplicationStatus(
     throw new Error("Não foi possível atualizar o status.");
   }
 
-  if (status === "rejeitado") {
+  const changed = current.pipeline_status !== status || (reason !== null && current.rejection_reason !== reason);
+  if (changed) {
+    const { error: eventError } = await supabase.from("ats_application_stage_events").insert({
+      application_id: applicationId,
+      from_status: current.pipeline_status,
+      to_status: status,
+      rejection_reason: reason,
+      changed_by: session.userId,
+    });
+    if (eventError) {
+      // A etapa já foi salva — perder o registro do histórico não deve
+      // travar o kanban. Loga para investigar.
+      console.error("[admin] falha ao registrar histórico de etapa", eventError);
+    }
+  }
+
+  if (status === "rejeitado" && reason && !NO_REJECTION_EMAIL_REASONS.has(reason)) {
     await maybeSendRejectionEmail(supabase, applicationId, jobId);
   }
 

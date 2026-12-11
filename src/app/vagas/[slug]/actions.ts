@@ -202,6 +202,15 @@ Responda SOMENTE com um objeto JSON válido (sem markdown, sem \`\`\`, sem texto
     return { status: "error", message: "Não foi possível registrar sua candidatura agora. Tente novamente." };
   }
 
+  // Primeiro registro do histórico de etapas (0031). Best-effort: a
+  // candidatura já está salva.
+  const { error: eventError } = await supabase
+    .from("ats_application_stage_events")
+    .insert({ application_id: application.id, from_status: null, to_status: "triagem" });
+  if (eventError) {
+    console.error("Failed to record ATS stage event", eventError);
+  }
+
   if (answers.length > 0) {
     const { error: answersError } = await supabase.from("ats_application_answers").insert(
       answers.map((a) => ({

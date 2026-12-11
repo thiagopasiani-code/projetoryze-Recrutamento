@@ -4,7 +4,8 @@ import { useEffect, useState, useTransition } from "react";
 import { X, ExternalLink, FileDown, Info, Save } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { STAGES, type KanbanApplication } from "./kanban-board";
-import { updateApplicationApproach, type ApplicationStatus } from "../actions";
+import { updateApplicationApproach } from "../actions";
+import { rejectionLabel, type ApplicationStatus } from "@/lib/ats/pipeline";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
@@ -209,6 +210,12 @@ export function CandidateDetailModal({
             ))}
           </Select>
         </div>
+
+        {application.pipelineStatus === "rejeitado" && application.rejectionReason && (
+          <p className="mt-2 text-body-sm text-fg-muted">
+            Motivo da rejeição: <span className="text-fg">{rejectionLabel(application.rejectionReason)}</span>
+          </p>
+        )}
 
         <div className="mt-6">
           <h3 className="font-display text-heading-sm font-semibold text-fg">Remuneração e disponibilidade</h3>

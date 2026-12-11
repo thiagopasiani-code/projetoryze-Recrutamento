@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { KanbanBoard, type KanbanApplication, type AnswerItem } from "../kanban-board";
-import type { ApplicationStatus } from "../../actions";
+import { normalizeStatus } from "@/lib/ats/pipeline";
 
 export const metadata = { title: "Pipeline — Vagas Ryze" };
 
@@ -35,7 +35,7 @@ export default async function VagaPipelinePage({
   const { data: applications } = await supabase
     .from("ats_applications")
     .select(
-      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id, city, employment_status, current_salary, expected_salary, confirmed_expected_salary, current_benefits, availability, source, recruiter_notes"
+      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id, city, employment_status, current_salary, expected_salary, confirmed_expected_salary, current_benefits, availability, source, recruiter_notes, rejection_reason"
     )
     .eq("job_posting_id", id)
     .order("score", { ascending: false, nullsFirst: false });
@@ -111,7 +111,7 @@ export default async function VagaPipelinePage({
         resumeUrl: signed?.signedUrl ?? null,
         score: app.score,
         scoreReasoning: app.score_reasoning,
-        pipelineStatus: app.pipeline_status as ApplicationStatus,
+        pipelineStatus: normalizeStatus(app.pipeline_status),
         createdAt: app.created_at,
         candidateUserId: app.candidate_user_id,
         answers: buildAnswers(app.id, app.created_at),
@@ -129,6 +129,7 @@ export default async function VagaPipelinePage({
         availability: app.availability,
         source: app.source,
         recruiterNotes: app.recruiter_notes,
+        rejectionReason: app.rejection_reason,
       };
     })
   );
