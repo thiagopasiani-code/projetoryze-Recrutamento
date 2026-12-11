@@ -178,8 +178,13 @@ export function ApplyForm({
           <Link href="/termos" target="_blank" className="font-medium text-accent-600 underline underline-offset-2 dark:text-accent-400">
             Termos de Uso
           </Link>{" "}
-          e entra automaticamente no banco de talentos da Ryze, podendo ser considerado(a) para
-          outras vagas futuras.
+          e com a{" "}
+          <Link href="/privacidade" target="_blank" className="font-medium text-accent-600 underline underline-offset-2 dark:text-accent-400">
+            Política de Privacidade
+          </Link>
+          , e entra automaticamente no banco de talentos da Ryze, podendo ser considerado(a) para
+          outras vagas futuras. Seus dados ficam guardados por até 24 meses após o último contato e,
+          depois disso, são anonimizados. Você pode pedir a exclusão antes, a qualquer momento.
         </span>
       </label>
 

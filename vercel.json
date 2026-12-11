@@ -1,0 +1,3 @@
+{
+  "crons": [{ "path": "/api/cron/anonimizar-candidatos", "schedule": "0 9 * * 1" }]
+}

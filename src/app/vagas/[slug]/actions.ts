@@ -182,6 +182,7 @@ Responda SOMENTE com um objeto JSON válido (sem markdown, sem \`\`\`, sem texto
     .from("ats_applications")
     .insert({
       job_posting_id: jobPostingId,
+      privacy_consent_at: new Date().toISOString(),
       candidate_user_id: candidateUserId,
       name,
       email,
