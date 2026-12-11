@@ -219,8 +219,9 @@ export default function PrivacidadePage() {
           </a>
           .
         </p>
-        <p className="rounded-md bg-bg-surface-2 p-3 text-body-sm">
-          [Nome e contato direto do Encarregado de Proteção de Dados (DPO) a definir antes da publicação.]
+        <p>
+          Esse mesmo endereço é o canal de contato do encarregado pelo tratamento de dados pessoais
+          da Ryze.
         </p>
       </Section>
     </div>
