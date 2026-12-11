@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, BarChart3 } from "lucide-react";
+import { ArrowLeft, BarChart3, FileText } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { KanbanBoard, type KanbanApplication, type AnswerItem, type InterviewItem } from "../kanban-board";
 import { normalizeStatus } from "@/lib/ats/pipeline";
@@ -182,6 +182,12 @@ export default async function VagaPipelinePage({
             className="inline-flex items-center gap-1.5 text-body-sm font-medium text-accent-600 hover:underline"
           >
             <BarChart3 className="h-4 w-4" /> Painel da vaga
+          </Link>
+          <Link
+            href={`/vagas-admin/${job.id}/relatorio`}
+            className="inline-flex items-center gap-1.5 text-body-sm font-medium text-accent-600 hover:underline"
+          >
+            <FileText className="h-4 w-4" /> Relatório de finalistas
           </Link>
         </div>
       </div>

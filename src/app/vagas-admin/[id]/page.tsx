@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { headers } from "next/headers";
-import { ArrowLeft, BarChart3, KanbanSquare, Pencil } from "lucide-react";
+import { ArrowLeft, BarChart3, FileText, KanbanSquare, Pencil } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -91,6 +91,12 @@ export default async function VagaAdminDetailPage({
               <Link href={`/vagas-admin/${job.id}/painel`}>
                 <BarChart3 className="h-4 w-4" />
                 Painel da vaga
+              </Link>
+            </Button>
+            <Button asChild variant="secondary">
+              <Link href={`/vagas-admin/${job.id}/relatorio`}>
+                <FileText className="h-4 w-4" />
+                Relatório de finalistas
               </Link>
             </Button>
             <Button asChild>
