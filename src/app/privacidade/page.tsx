@@ -26,7 +26,7 @@ export default function PrivacidadePage() {
       <h1 className="mt-8 font-display text-display-md font-semibold text-fg">
         Política de Privacidade
       </h1>
-      <p className="mt-2 text-body-sm text-fg-muted">Última atualização: 18 de julho de 2026.</p>
+      <p className="mt-2 text-body-sm text-fg-muted">Última atualização: 11 de dezembro de 2026.</p>
 
       <Section title="1. Introdução e controlador dos dados">
         <p>
@@ -39,8 +39,9 @@ export default function PrivacidadePage() {
           </Link>
           .
         </p>
-        <p className="rounded-md bg-bg-surface-2 p-3 text-body-sm">
-          [Razão social completa, CNPJ e endereço da Ryze a preencher antes da publicação.]
+        <p>
+          Controladora: Ryze Consultoria em Recursos Humanos, CNPJ 59.031.010/0001-37, Av. Nossa
+          Senhora da Penha, 2598, Santa Luíza, Vitória – ES.
         </p>
       </Section>
 
@@ -149,6 +150,14 @@ export default function PrivacidadePage() {
           para cumprir as finalidades descritas nesta política ou obrigações legais. Ao excluir
           sua conta, seus dados são removidos ou anonimizados, ressalvado o que a lei exigir que
           seja mantido (por exemplo, registros fiscais de pagamento).
+        </p>
+        <p>
+          Candidaturas a vagas: os dados enviados no processo seletivo (currículo, contato,
+          informações salariais, respostas e registros de entrevista) ficam guardados por até 24
+          meses após o último contato, para que você possa ser considerado(a) em vagas futuras.
+          Depois desse prazo, se você não tiver sido contratado(a), seus dados pessoais são
+          anonimizados e o currículo é apagado; mantemos apenas números agregados, sem
+          identificação. Você pode pedir a exclusão antes, a qualquer momento, pelo contato abaixo.
         </p>
       </Section>
 
