@@ -1,7 +1,7 @@
 import type { CompletionUsage } from "openai/resources/completions";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 
-export type AiFeature = "resume" | "linkedin" | "interview" | "ats" | "ats_report";
+export type AiFeature = "resume" | "linkedin" | "interview" | "ats";
 
 /**
  * Grava o consumo de cada chamada à OpenAI para acompanhamento posterior

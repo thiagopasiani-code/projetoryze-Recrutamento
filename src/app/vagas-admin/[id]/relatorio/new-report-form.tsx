@@ -1,9 +1,9 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { ArrowDown, ArrowUp, Sparkles, Video } from "lucide-react";
+import { ArrowDown, ArrowUp, ClipboardCopy, FileDown, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { createJobReport } from "../../report-actions";
+import { getReportPackage } from "../../report-actions";
 
 export interface ReportCandidateOption {
   id: string;
@@ -19,6 +19,7 @@ export function NewReportForm({ jobId, options, max }: { jobId: string; options:
   // `selected` guarda a ordem de classificação (1º, 2º, 3º...).
   const [selected, setSelected] = useState<string[]>(() => options.filter((o) => o.preselected).slice(0, max).map((o) => o.id));
   const [error, setError] = useState<string | null>(null);
+  const [feedback, setFeedback] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const byId = new Map(options.map((o) => [o.id, o]));
 
@@ -36,11 +37,39 @@ export function NewReportForm({ jobId, options, max }: { jobId: string; options:
     });
   }
 
-  function submit() {
+  function loadPackage(then: (text: string) => Promise<void> | void) {
     setError(null);
+    setFeedback(null);
     startTransition(async () => {
-      const result = await createJobReport(jobId, selected);
-      if (result?.status === "error") setError(result.message ?? "Erro ao gerar o relatório.");
+      const result = await getReportPackage(jobId, selected);
+      if (!result.ok || !result.text) {
+        setError(result.message ?? "Erro ao montar o pacote.");
+        return;
+      }
+      await then(result.text);
+    });
+  }
+
+  function copyPackage() {
+    loadPackage(async (text) => {
+      try {
+        await navigator.clipboard.writeText(text);
+        setFeedback("Pacote copiado. Cole no seu chat do Claude e anexe o PDF dos currículos.");
+      } catch {
+        setError("O navegador bloqueou a cópia. Use \"Baixar pacote\".");
+      }
+    });
+  }
+
+  function downloadPackage() {
+    loadPackage((text) => {
+      const url = URL.createObjectURL(new Blob([text], { type: "text/plain;charset=utf-8" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "pacote-finalistas.txt";
+      a.click();
+      URL.revokeObjectURL(url);
+      setFeedback("Pacote baixado.");
     });
   }
 
@@ -71,7 +100,7 @@ export function NewReportForm({ jobId, options, max }: { jobId: string; options:
       </div>
 
       <div>
-        <p className="text-body-sm font-medium text-fg">2. Ordem de classificação</p>
+        <p className="text-body-sm font-medium text-fg">2. Ordem no relatório</p>
         {selected.length === 0 ? (
           <p className="mt-2 text-body-sm text-fg-muted">Nenhum candidato escolhido.</p>
         ) : (
@@ -100,10 +129,26 @@ export function NewReportForm({ jobId, options, max }: { jobId: string; options:
           </ol>
         )}
 
-        <Button type="button" className="mt-4" onClick={submit} loading={pending} disabled={selected.length === 0}>
-          <Sparkles className="h-4 w-4" />
-          {pending ? "Gerando rascunho (até 3 minutos)..." : "Gerar rascunho com IA"}
-        </Button>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Button type="button" onClick={copyPackage} loading={pending} disabled={selected.length === 0}>
+            <ClipboardCopy className="h-4 w-4" />
+            Copiar pacote para o Claude
+          </Button>
+          <Button type="button" variant="secondary" onClick={downloadPackage} disabled={pending || selected.length === 0}>
+            <FileDown className="h-4 w-4" />
+            Baixar pacote (.txt)
+          </Button>
+          <Button asChild variant="ghost">
+            <a
+              href={selected.length ? `/vagas-admin/${jobId}/relatorio/curriculos?ids=${selected.join(",")}` : undefined}
+              aria-disabled={selected.length === 0}
+            >
+              <FileDown className="h-4 w-4" />
+              Baixar currículos (1 PDF)
+            </a>
+          </Button>
+        </div>
+        {feedback && <p className="mt-3 text-body-sm text-accent-600">{feedback}</p>}
         {error && <p className="mt-3 text-body-sm text-error">{error}</p>}
       </div>
     </div>

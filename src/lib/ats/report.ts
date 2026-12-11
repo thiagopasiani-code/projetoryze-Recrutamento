@@ -1,39 +1,16 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { generateStructuredJson, type StructuredJsonResult } from "@/lib/ai/client";
 import { extractPdfText } from "@/lib/pdf";
-import {
-  AVAILABILITIES,
-  BENEFITS,
-  CONTRACT_TYPES,
-  WORK_MODELS,
-  formatMoney,
-  labelOf,
-} from "./compensation";
+import { AVAILABILITIES, BENEFITS, CONTRACT_TYPES, EMPLOYMENT_STATUSES, WORK_MODELS, formatMoney, labelOf } from "./compensation";
 
 /**
- * Relatório comparativo dos finalistas (entrega 6, 2026-12-11).
+ * Pacote dos finalistas para o relatório (entrega 6, revisada em 2026-12-11).
  *
- * Divisão de responsabilidades, seguindo as regras editoriais já fechadas
- * com o Thiago no padrão de relatórios da Ryze:
- * - Fatos (nome, pretensão, disponibilidade, dados da vaga) vêm do banco,
- *   do que o recrutador confirmou. A IA nunca escreve esses campos.
- * - A IA escreve só o texto de análise (perfil, aderência, pontos fortes,
- *   nota comparativa), a partir de currículo + entrevista + anotações.
- * - Tudo fica editável antes de virar PDF.
+ * Decisão do Thiago: o relatório continua sendo escrito no Claude da
+ * assinatura dele (skill ryze-relatorio-candidatos), SEM custo de API. A
+ * plataforma não chama IA aqui: só junta, numa ordem pronta para colar no
+ * chat, o que hoje ele copia à mão (vaga, currículo, entrevista do Fathom,
+ * anotações e os fatos confirmados de pretensão e disponibilidade).
  */
-
-export interface ReportCandidate {
-  applicationId: string;
-  nome: string;
-  subtitulo: string;
-  formacao: string;
-  experiencia: string;
-  disponibilidade: string;
-  pretensao: number | null;
-  perfil: string;
-  aderencia: string;
-  pontosFortes: string[];
-}
 
 export interface ReportJobInfo {
   titulo: string;
@@ -45,63 +22,9 @@ export interface ReportJobInfo {
   beneficios: string;
 }
 
-export interface ReportContent {
-  vaga: ReportJobInfo;
-  contexto: string;
-  candidatos: ReportCandidate[];
-  notaComparativa: string;
-}
-
 export const MAX_REPORT_CANDIDATES = 6;
 
-const MAX_TRANSCRIPT_CHARS = 30_000;
-const MAX_SUMMARY_CHARS = 8_000;
-
-// ---------------------------------------------------------------------------
-// Leitura e normalização do conteúdo salvo (jsonb)
-// ---------------------------------------------------------------------------
-
-function str(value: unknown): string {
-  return typeof value === "string" ? value : "";
-}
-
-function num(value: unknown): number | null {
-  return typeof value === "number" && Number.isFinite(value) ? value : null;
-}
-
-export function normalizeReportContent(raw: unknown): ReportContent {
-  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
-  const vaga = (obj.vaga && typeof obj.vaga === "object" ? obj.vaga : {}) as Record<string, unknown>;
-  const candidatos = Array.isArray(obj.candidatos) ? obj.candidatos : [];
-  return {
-    vaga: {
-      titulo: str(vaga.titulo),
-      cliente: str(vaga.cliente),
-      cidade: str(vaga.cidade),
-      modelo: str(vaga.modelo),
-      regime: str(vaga.regime),
-      faixa: str(vaga.faixa),
-      beneficios: str(vaga.beneficios),
-    },
-    contexto: str(obj.contexto),
-    notaComparativa: str(obj.notaComparativa),
-    candidatos: candidatos.map((c) => {
-      const o = (c && typeof c === "object" ? c : {}) as Record<string, unknown>;
-      return {
-        applicationId: str(o.applicationId),
-        nome: str(o.nome),
-        subtitulo: str(o.subtitulo),
-        formacao: str(o.formacao),
-        experiencia: str(o.experiencia),
-        disponibilidade: str(o.disponibilidade),
-        pretensao: num(o.pretensao),
-        perfil: str(o.perfil),
-        aderencia: str(o.aderencia),
-        pontosFortes: Array.isArray(o.pontosFortes) ? o.pontosFortes.map(str).filter(Boolean) : [],
-      };
-    }),
-  };
-}
+const MAX_TRANSCRIPT_CHARS = 60_000;
 
 // ---------------------------------------------------------------------------
 // Dados de entrada
@@ -244,146 +167,71 @@ async function resumeText(supabase: AnySupabase, path: string | null): Promise<s
 }
 
 // ---------------------------------------------------------------------------
-// Geração pela IA
+// Pacote em texto
 // ---------------------------------------------------------------------------
 
-const SYSTEM_PROMPT = `Você é consultor(a) sênior de recrutamento da Ryze Consultoria em RH e escreve o relatório comparativo dos finalistas de uma vaga, que será enviado ao cliente (a empresa contratante). Escreva em português do Brasil, em tom profissional, claro e objetivo.
-
-Regras obrigatórias:
-- Use apenas o que está no material de cada candidato (currículo, entrevista, respostas, anotações do recrutador). Não invente experiências, números, empresas ou cursos.
-- Não editorialize além do que o candidato disse. Não presuma motivos de saída ou de mudança de emprego que não foram confirmados.
-- Nunca mencione idade, estado civil, filhos, saúde, religião, orientação sexual, etnia ou outros dados pessoais sensíveis, mesmo que apareçam no material.
-- Não escreva sobre salário, pretensão, benefícios ou disponibilidade: esses dados entram no relatório a partir do sistema.
-- Não faça críticas a padrão de trocas de emprego.
-- O resumo da entrevista pode estar em inglês: escreva tudo em português.
-- As anotações do recrutador têm prioridade sobre a sua leitura do currículo quando houver diferença.
-
-Campos de cada candidato:
-- subtitulo: cargo atual ou mais recente e um diferencial, em uma linha (até 90 caracteres).
-- formacao: formação principal, curta (ex.: "Ciências Contábeis (UFES)"). Vazio se não houver informação.
-- experiencia: tempo de experiência relevante para a vaga, curto (ex.: "8 anos em contas a pagar"). Vazio se não for possível afirmar.
-- perfil: 1 parágrafo (3 a 5 frases) com a trajetória profissional relevante para a vaga.
-- aderencia: 1 parágrafo (2 a 4 frases) sobre o encaixe com os requisitos da vaga, citando evidências.
-- pontos_fortes: 3 a 5 itens curtos, cada um com uma evidência concreta.
-
-Campos gerais:
-- contexto: 1 a 2 frases que abrem o relatório (quantos finalistas, como foram avaliados).
-- nota_comparativa: 1 parágrafo comparando os finalistas na ordem de classificação informada e explicando, com base no material, o que distingue cada um. Respeite a ordem de classificação definida pelo recrutador.`;
-
-const REPORT_SCHEMA: Record<string, unknown> = {
-  type: "object",
-  additionalProperties: false,
-  required: ["contexto", "nota_comparativa", "candidatos"],
-  properties: {
-    contexto: { type: "string" },
-    nota_comparativa: { type: "string" },
-    candidatos: {
-      type: "array",
-      items: {
-        type: "object",
-        additionalProperties: false,
-        required: ["application_id", "subtitulo", "formacao", "experiencia", "perfil", "aderencia", "pontos_fortes"],
-        properties: {
-          application_id: { type: "string" },
-          subtitulo: { type: "string" },
-          formacao: { type: "string" },
-          experiencia: { type: "string" },
-          perfil: { type: "string" },
-          aderencia: { type: "string" },
-          pontos_fortes: { type: "array", items: { type: "string" } },
-        },
-      },
-    },
-  },
-};
-
-function candidateBlock(c: CandidateInput, rank: number, cv: string): string {
-  const parts: string[] = [`### ${rank}º colocado: ${c.name}`, `application_id: ${c.applicationId}`];
-  parts.push(`\n#### Currículo\n${cv || "(currículo sem texto legível)"}`);
-  if (c.scoreReasoning) parts.push(`\n#### Avaliação automática de aderência (triagem)\n${c.scoreReasoning}`);
-  if (c.answers.length) {
-    parts.push(`\n#### Respostas às perguntas da vaga\n${c.answers.map((a) => `- ${a.question}: ${a.answer}`).join("\n")}`);
-  }
-  if (c.recruiterNotes) parts.push(`\n#### Anotações do recrutador\n${c.recruiterNotes}`);
-  c.interviews.forEach((iv, i) => {
-    const label = iv.title ? `${iv.title}` : `Entrevista ${i + 1}`;
-    if (iv.summary) parts.push(`\n#### Resumo da entrevista (${label})\n${iv.summary.slice(0, MAX_SUMMARY_CHARS)}`);
-    if (iv.transcript) parts.push(`\n#### Transcrição da entrevista (${label})\n${iv.transcript.slice(0, MAX_TRANSCRIPT_CHARS)}`);
-  });
-  if (!c.interviews.length) parts.push("\n(Sem entrevista gravada vinculada.)");
-  return parts.join("\n");
+function line(label: string, value: string | null | undefined): string | null {
+  return value && value.trim() ? `- ${label}: ${value}` : null;
 }
 
-export interface GeneratedReport {
-  content: ReportContent;
-  ai: Pick<StructuredJsonResult, "provider" | "model" | "usage">;
-}
-
-export async function generateReportContent(
+export async function buildReportPackage(
   supabase: AnySupabase,
   jobId: string,
   applicationIds: string[]
-): Promise<GeneratedReport> {
+): Promise<string | null> {
   const inputs = await loadReportInputs(supabase, jobId, applicationIds);
-  if (!inputs || inputs.candidates.length === 0) throw new Error("Nenhum candidato encontrado para o relatório.");
-
+  if (!inputs || inputs.candidates.length === 0) return null;
   const cvs = await Promise.all(inputs.candidates.map((c) => resumeText(supabase, c.resumeStoragePath)));
+  const v = inputs.vaga;
 
-  const user = [
-    `## Vaga: ${inputs.job.title}`,
-    inputs.vaga.cliente ? `Cliente: ${inputs.vaga.cliente}` : "",
-    inputs.vaga.cidade ? `Cidade: ${inputs.vaga.cidade}` : "",
-    `\n### Descrição\n${inputs.job.description}`,
-    `\n### Requisitos\n${inputs.job.requirements}`,
-    `\n## Finalistas, na ordem de classificação definida pelo recrutador (${inputs.candidates.length})`,
-    ...inputs.candidates.map((c, i) => candidateBlock(c, i + 1, cvs[i])),
-    "\nEscreva o relatório. Devolva um item em `candidatos` para cada finalista, na mesma ordem, com o mesmo application_id.",
-  ]
-    .filter(Boolean)
-    .join("\n");
+  const out: (string | null)[] = [
+    `Monte o relatório comparativo de candidatos da Ryze no padrão da skill ryze-relatorio-candidatos, com os ${inputs.candidates.length} finalistas abaixo, na ordem em que estão listados.`,
+    "Pretensão salarial, disponibilidade e dados da vaga já foram confirmados pelo recrutador: use exatamente como estão. Os currículos originais em PDF vão anexados à parte.",
+    "",
+    "# VAGA",
+    line("Vaga", v.titulo),
+    line("Cliente", v.cliente),
+    line("Cidade", v.cidade),
+    line("Modelo de trabalho", v.modelo),
+    line("Regime", v.regime),
+    line("Faixa salarial", v.faixa),
+    line("Benefícios", v.beneficios),
+    "",
+    "## Descrição",
+    inputs.job.description,
+    "",
+    "## Requisitos",
+    inputs.job.requirements,
+  ];
 
-  const result = await generateStructuredJson({
-    system: SYSTEM_PROMPT,
-    user,
-    schemaName: "relatorio_finalistas",
-    schema: REPORT_SCHEMA,
+  inputs.candidates.forEach((c, i) => {
+    out.push(
+      "",
+      "=".repeat(60),
+      `# CANDIDATO ${i + 1}: ${c.name}`,
+      "",
+      "## Dados confirmados",
+      line("Pretensão salarial (mensal)", c.expectedSalary !== null ? `R$ ${formatMoney(c.expectedSalary)}` : "a confirmar"),
+      line("Salário atual", c.currentSalary !== null ? `R$ ${formatMoney(c.currentSalary)}` : null),
+      line("Benefícios atuais", benefitsLabel(c.currentBenefits)),
+      line("Situação atual", labelOf(EMPLOYMENT_STATUSES, c.employmentStatus)),
+      line("Disponibilidade", labelOf(AVAILABILITIES, c.availability)),
+      line("Cidade", c.city)
+    );
+    if (c.recruiterNotes) out.push("", "## Anotações do recrutador", c.recruiterNotes);
+    if (c.answers.length) out.push("", "## Respostas às perguntas da vaga", ...c.answers.map((a) => `- ${a.question}: ${a.answer}`));
+    if (c.scoreReasoning) out.push("", "## Avaliação de aderência da triagem", c.scoreReasoning);
+    c.interviews.forEach((iv, n) => {
+      const label = iv.title || `Entrevista ${n + 1}`;
+      if (iv.summary) out.push("", `## Resumo da entrevista (${label})`, iv.summary);
+      if (iv.transcript) out.push("", `## Transcrição da entrevista (${label})`, iv.transcript.slice(0, MAX_TRANSCRIPT_CHARS));
+    });
+    if (!c.interviews.length) out.push("", "(Sem entrevista do Fathom ligada a este candidato.)");
+    out.push("", "## Currículo (texto extraído do PDF)", cvs[i] || "(texto do currículo não legível; usar o PDF anexo)");
   });
 
-  const data = result.data as {
-    contexto?: string;
-    nota_comparativa?: string;
-    candidatos?: {
-      application_id?: string;
-      subtitulo?: string;
-      formacao?: string;
-      experiencia?: string;
-      perfil?: string;
-      aderencia?: string;
-      pontos_fortes?: string[];
-    }[];
-  };
-  const aiById = new Map((data.candidatos ?? []).map((c) => [c.application_id, c]));
-
-  const content: ReportContent = {
-    vaga: inputs.vaga,
-    contexto: data.contexto ?? "",
-    notaComparativa: data.nota_comparativa ?? "",
-    candidatos: inputs.candidates.map((c, i) => {
-      const ai = aiById.get(c.applicationId) ?? data.candidatos?.[i] ?? {};
-      return {
-        applicationId: c.applicationId,
-        nome: c.name,
-        subtitulo: ai.subtitulo ?? "",
-        formacao: ai.formacao ?? "",
-        experiencia: ai.experiencia ?? "",
-        disponibilidade: labelOf(AVAILABILITIES, c.availability) ?? "",
-        pretensao: c.expectedSalary,
-        perfil: ai.perfil ?? "",
-        aderencia: ai.aderencia ?? "",
-        pontosFortes: (ai.pontos_fortes ?? []).filter(Boolean),
-      };
-    }),
-  };
-
-  return { content, ai: { provider: result.provider, model: result.model, usage: result.usage } };
+  return out
+    .filter((l): l is string => l !== null)
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n");
 }
