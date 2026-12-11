@@ -4,7 +4,7 @@ import { useEffect, useState, useTransition } from "react";
 import { X, ExternalLink, FileDown, Info, Save } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { STAGES, type KanbanApplication } from "./kanban-board";
-import { updateApplicationApproach } from "../actions";
+import { cancelScheduledRejectionEmail, updateApplicationApproach } from "../actions";
 import { rejectionLabel, type ApplicationStatus } from "@/lib/ats/pipeline";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -218,6 +218,16 @@ export function CandidateDetailModal({
           </p>
         )}
 
+        {application.pipelineStatus === "rejeitado" && (
+          <RejectionEmailStatus
+            key={`${application.id}-${application.rejectionEmailScheduledFor}-${application.rejectionEmailCancelledAt}`}
+            applicationId={application.id}
+            jobId={jobId}
+            scheduledFor={application.rejectionEmailScheduledFor}
+            cancelledAt={application.rejectionEmailCancelledAt}
+          />
+        )}
+
         <div className="mt-6">
           <h3 className="font-display text-heading-sm font-semibold text-fg">Remuneração e disponibilidade</h3>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-body-sm text-fg-muted">
@@ -343,6 +353,67 @@ export function CandidateDetailModal({
           </div>
         )}
       </div>
+    </div>
+  );
+}
+
+function formatDateTime(iso: string): string {
+  return new Date(iso).toLocaleString("pt-BR", {
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    timeZone: "America/Sao_Paulo",
+  });
+}
+
+/** Mostra quando o retorno de reprovação sai e permite cancelar dentro das 24 horas. */
+function RejectionEmailStatus({
+  applicationId,
+  jobId,
+  scheduledFor,
+  cancelledAt,
+}: {
+  applicationId: string;
+  jobId: string;
+  scheduledFor: string | null;
+  cancelledAt: string | null;
+}) {
+  const [cancelled, setCancelled] = useState(Boolean(cancelledAt));
+  const [error, setError] = useState<string | null>(null);
+  const [pending, startTransition] = useTransition();
+
+  if (cancelled) {
+    return <p className="mt-1 text-body-sm text-fg-muted">Retorno por e-mail cancelado. O candidato não será avisado.</p>;
+  }
+  if (!scheduledFor) {
+    return <p className="mt-1 text-body-sm text-fg-muted">Sem retorno por e-mail para este motivo.</p>;
+  }
+  const alreadySent = new Date(scheduledFor) <= new Date();
+  if (alreadySent) {
+    return <p className="mt-1 text-body-sm text-fg-muted">Retorno enviado em {formatDateTime(scheduledFor)}.</p>;
+  }
+
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-3 text-body-sm text-fg-muted">
+      <span>Retorno por e-mail agendado para {formatDateTime(scheduledFor)}.</span>
+      <Button
+        type="button"
+        variant="secondary"
+        size="sm"
+        disabled={pending}
+        onClick={() =>
+          startTransition(async () => {
+            setError(null);
+            const ok = await cancelScheduledRejectionEmail(applicationId, jobId);
+            if (ok) setCancelled(true);
+            else setError("Não foi possível cancelar. O e-mail pode já ter saído.");
+          })
+        }
+      >
+        {pending ? "Cancelando..." : "Cancelar envio"}
+      </Button>
+      {error && <span className="text-error">{error}</span>}
     </div>
   );
 }

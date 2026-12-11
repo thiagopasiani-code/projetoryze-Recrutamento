@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
+import { maybeCancelRejectionEmail, maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
 import { fetchRecordingContent } from "@/lib/fathom/client";
 import {
   APPLICATION_STATUSES,
@@ -509,7 +509,7 @@ export async function updateApplicationStatus(
   jobId: string,
   status: string,
   rejectionReason?: string | null
-): Promise<void> {
+): Promise<RejectionEmailState> {
   const session = await requireAdmin();
 
   if (!APPLICATION_STATUSES.includes(status as ApplicationStatus)) {
@@ -560,10 +560,31 @@ export async function updateApplicationStatus(
   }
 
   if (status === "rejeitado" && reason && !NO_REJECTION_EMAIL_REASONS.has(reason)) {
-    await maybeSendRejectionEmail(supabase, applicationId, jobId);
+    await maybeSendRejectionEmail(supabase, applicationId, jobId, reason);
+  } else if (current.pipeline_status === "rejeitado" && status !== "rejeitado") {
+    // Saiu de "Rejeitado" (ex.: movido por engano) dentro das 24 horas:
+    // o aviso programado não sai.
+    await maybeCancelRejectionEmail(supabase, applicationId);
   }
 
   revalidatePath(`/vagas-admin/${jobId}`);
+
+  // Devolve o estado do retorno por e-mail para o card mostrar "agendado
+  // para ..." sem precisar recarregar a página.
+  const { data: emailState } = await supabase
+    .from("ats_applications")
+    .select("rejection_email_scheduled_for, rejection_email_cancelled_at")
+    .eq("id", applicationId)
+    .maybeSingle();
+  return {
+    rejectionEmailScheduledFor: emailState?.rejection_email_scheduled_for ?? null,
+    rejectionEmailCancelledAt: emailState?.rejection_email_cancelled_at ?? null,
+  };
+}
+
+export interface RejectionEmailState {
+  rejectionEmailScheduledFor: string | null;
+  rejectionEmailCancelledAt: string | null;
 }
 
 export interface ApproachResult {
@@ -719,4 +740,13 @@ export async function ignoreInterview(interviewId: string): Promise<void> {
     throw new Error("Não foi possível ignorar.");
   }
   revalidatePath("/vagas-admin/entrevistas");
+}
+
+/** Botão "Cancelar envio" da ficha do candidato. */
+export async function cancelScheduledRejectionEmail(applicationId: string, jobId: string): Promise<boolean> {
+  await requireAdmin();
+  const supabase = getSupabaseAdminClient();
+  const cancelled = await maybeCancelRejectionEmail(supabase, applicationId);
+  revalidatePath(`/vagas-admin/${jobId}/pipeline`);
+  return cancelled;
 }

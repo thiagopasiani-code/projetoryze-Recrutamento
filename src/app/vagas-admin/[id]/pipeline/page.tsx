@@ -35,7 +35,7 @@ export default async function VagaPipelinePage({
   const { data: applications } = await supabase
     .from("ats_applications")
     .select(
-      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id, city, employment_status, current_salary, expected_salary, confirmed_expected_salary, current_benefits, availability, source, recruiter_notes, rejection_reason"
+      "id, name, email, phone, linkedin_url, resume_storage_path, score, score_reasoning, pipeline_status, created_at, candidate_user_id, city, employment_status, current_salary, expected_salary, confirmed_expected_salary, current_benefits, availability, source, recruiter_notes, rejection_reason, rejection_email_scheduled_for, rejection_email_cancelled_at"
     )
     .eq("job_posting_id", id)
     .order("score", { ascending: false, nullsFirst: false });
@@ -155,6 +155,8 @@ export default async function VagaPipelinePage({
         source: app.source,
         recruiterNotes: app.recruiter_notes,
         rejectionReason: app.rejection_reason,
+        rejectionEmailScheduledFor: app.rejection_email_scheduled_for,
+        rejectionEmailCancelledAt: app.rejection_email_cancelled_at,
         interviews: interviewsByApp.get(app.id) ?? [],
       };
     })

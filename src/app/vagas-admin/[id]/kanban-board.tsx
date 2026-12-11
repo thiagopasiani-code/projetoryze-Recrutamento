@@ -53,6 +53,9 @@ export interface KanbanApplication {
   source: string | null;
   recruiterNotes: string | null;
   rejectionReason: string | null;
+  /** Retorno de reprovação programado (0034): data prevista e cancelamento. */
+  rejectionEmailScheduledFor: string | null;
+  rejectionEmailCancelledAt: string | null;
   /** Entrevistas do Fathom ligadas a esta candidatura (0033). */
   interviews: InterviewItem[];
 }
@@ -97,7 +100,9 @@ export function KanbanBoard({
     );
     startTransition(async () => {
       try {
-        await Promise.all(ids.map((id) => updateApplicationStatus(id, jobId, next, reason)));
+        const states = await Promise.all(ids.map((id) => updateApplicationStatus(id, jobId, next, reason)));
+        const byId = new Map(ids.map((id, i) => [id, states[i]]));
+        setApplications((prev) => prev.map((a) => (byId.has(a.id) ? { ...a, ...byId.get(a.id) } : a)));
       } catch {
         // Volta o quadro ao estado anterior em vez de mostrar uma etapa que
         // não foi salva.
