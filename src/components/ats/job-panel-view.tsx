@@ -13,12 +13,23 @@ export function JobPanelView({ panel, variant }: { panel: JobPanel; variant: "in
 
   return (
     <div className="flex flex-col gap-6">
+      {panel.insights.length > 0 && (
+        <section className="rounded-xl border border-accent-500/40 bg-accent-500/5 p-5">
+          <h2 className="font-display text-heading-sm font-semibold text-fg">Leitura da vaga</h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-body-sm text-fg">
+            {panel.insights.map((t) => (
+              <li key={t}>{t}</li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Tile label="Candidaturas" value={totals.applications} />
         <Tile label="Finalistas enviados" value={totals.finalists} />
         <Tile
           label="Candidaturas analisadas por finalista"
-          value={totals.applicationsPerFinalist ?? "—"}
+          value={totals.applicationsPerFinalist !== null ? String(totals.applicationsPerFinalist).replace(".", ",") : "—"}
         />
         <Tile
           label={totals.daysToFirstFinalist !== null ? "Dias até o 1º finalista" : "Dias com a vaga aberta"}
@@ -99,10 +110,29 @@ export function JobPanelView({ panel, variant }: { panel: JobPanel; variant: "in
                 hint="Pretensão sobre o salário atual"
               />
             </div>
+            {salary.suggestedCeiling && (
+              <div className="mt-3 rounded-lg border border-border bg-bg p-4 text-body-sm text-fg">
+                <p className="font-semibold">
+                  Teto para alcançar {salary.suggestedCeiling.target}% dos{" "}
+                  {salary.suggestedCeiling.basis === "qualificados" ? "candidatos qualificados" : "candidatos"}:{" "}
+                  {money(salary.suggestedCeiling.value)}
+                </p>
+                <p className="mt-1 text-fg-muted">
+                  {salary.suggestedCeiling.currentCoverage !== null
+                    ? `O teto atual alcança ${salary.suggestedCeiling.currentCoverage}% dessa base. `
+                    : ""}
+                  Base: {salary.suggestedCeiling.sample} pretensões
+                  {salary.suggestedCeiling.basis === "qualificados"
+                    ? " de quem passou da triagem e não foi descartado por perfil."
+                    : " informadas (ainda há poucos qualificados para usar só eles)."}
+                </p>
+              </div>
+            )}
             <StripPlot
               points={salary.points}
               salaryMin={job.salaryMin}
               salaryMax={job.salaryMax}
+              suggested={salary.suggestedCeiling?.value ?? null}
               showNames={internal}
             />
             <p className="mt-2 text-caption text-fg-muted">
@@ -112,6 +142,55 @@ export function JobPanelView({ panel, variant }: { panel: JobPanel; variant: "in
           </>
         )}
       </Card>
+
+      {internal && panel.history.length > 0 && (
+        <Card
+          title="Histórico: vagas parecidas"
+          subtitle="Mesmo cargo (sem o nível) em vagas anteriores da Ryze. Só para uso interno: tem nomes de outros clientes."
+        >
+          <table className="w-full text-left text-body-sm">
+            <thead className="text-caption uppercase tracking-wide text-fg-muted">
+              <tr>
+                <th className="py-2 font-medium">Vaga</th>
+                <th className="py-2 font-medium">Cidade</th>
+                <th className="py-2 text-right font-medium">Teto</th>
+                <th className="py-2 text-right font-medium">Pretensão mediana</th>
+                <th className="py-2 text-right font-medium">Acima do teto</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-border">
+              <tr className="font-semibold">
+                <td className="py-2 text-fg">Esta vaga</td>
+                <td className="py-2 text-fg">{job.city ?? "—"}</td>
+                <td className="py-2 text-right tabular-nums text-fg">{money(job.salaryMax)}</td>
+                <td className="py-2 text-right tabular-nums text-fg">{money(salary.medianExpected)}</td>
+                <td className="py-2 text-right tabular-nums text-fg">
+                  {salary.pctAboveCeiling !== null ? `${salary.pctAboveCeiling}%` : "—"}
+                </td>
+              </tr>
+              {panel.history.map((h) => (
+                <tr key={h.jobId}>
+                  <td className="py-2 text-fg">
+                    {h.title}
+                    <span className="block text-caption text-fg-muted">
+                      {[h.clientName, new Date(h.createdAt).toLocaleDateString("pt-BR", { month: "short", year: "numeric" })]
+                        .filter(Boolean)
+                        .join(" · ")}{" "}
+                      · {h.informed} pretens{h.informed === 1 ? "ão" : "ões"}
+                    </span>
+                  </td>
+                  <td className="py-2 text-fg">{h.city ?? "—"}</td>
+                  <td className="py-2 text-right tabular-nums text-fg">{money(h.salaryMax)}</td>
+                  <td className="py-2 text-right tabular-nums text-fg">{money(h.medianExpected)}</td>
+                  <td className="py-2 text-right tabular-nums text-fg">
+                    {h.pctAboveCeiling !== null ? `${h.pctAboveCeiling}%` : "—"}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </Card>
+      )}
 
       <Card
         title="Motivos de descarte"
@@ -245,11 +324,13 @@ function StripPlot({
   points,
   salaryMin,
   salaryMax,
+  suggested,
   showNames,
 }: {
   points: SalaryPoint[];
   salaryMin: number | null;
   salaryMax: number | null;
+  suggested: number | null;
   showNames: boolean;
 }) {
   const W = 640;
@@ -257,7 +338,9 @@ function StripPlot({
   const PAD = 24;
   const values = points.map((p) => p.value);
   const lo = Math.min(...values, salaryMin ?? Infinity, salaryMax ?? Infinity) * 0.92;
-  const hi = Math.max(...values, salaryMax ?? 0) * 1.05;
+  const hi = Math.max(...values, salaryMax ?? 0, suggested ?? 0) * 1.05;
+  // Só desenha o teto sugerido quando ele difere do atual (senão sobrepõe).
+  const showSuggested = suggested !== null && (salaryMax === null || Math.abs(suggested - salaryMax) >= 100);
   const x = (v: number) => PAD + ((v - lo) / Math.max(1, hi - lo)) * (W - PAD * 2);
   const ticks = Array.from({ length: 5 }, (_, i) => lo + ((hi - lo) * i) / 4);
   const counts = { dentro: 0, ate_10: 0, acima_10: 0, sem_dado: 0 };
@@ -280,6 +363,18 @@ function StripPlot({
             <line x1={x(salaryMax)} x2={x(salaryMax)} y1={6} y2={H - 30} className="stroke-fg-muted" strokeDasharray="4 3" />
             <text x={x(salaryMax) + 4} y={16} className="fill-fg-muted text-[15px]">
               teto R$ {formatMoney(salaryMax)}
+            </text>
+          </>
+        )}
+        {showSuggested && suggested !== null && (
+          <>
+            <line x1={x(suggested)} x2={x(suggested)} y1={22} y2={H - 30} className="stroke-accent-600" strokeDasharray="2 3" strokeWidth={2} />
+            <text
+              x={x(suggested) + 4}
+              y={34}
+              className="fill-accent-600 text-[15px]"
+            >
+              sugerido R$ {formatMoney(suggested)}
             </text>
           </>
         )}

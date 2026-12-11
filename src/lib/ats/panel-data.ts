@@ -1,5 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { computeJobPanel, type JobPanel } from "./panel";
+import { buildInsights, computeJobPanel, median, normalizeRoleTitle, type HistoryRow, type JobPanel } from "./panel";
+import { ceilingFit } from "./compensation";
 import { normalizeStatus } from "./pipeline";
 
 /**
@@ -11,7 +12,8 @@ import { normalizeStatus } from "./pipeline";
 export async function loadJobPanel(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: SupabaseClient<any>,
-  jobId: string
+  jobId: string,
+  options: { internal: boolean } = { internal: true }
 ): Promise<JobPanel | null> {
   const { data: job } = await supabase
     .from("ats_job_postings")
@@ -43,7 +45,7 @@ export async function loadJobPanel(
           .in("application_id", ids)
       : { data: [] };
 
-  return computeJobPanel(
+  const panel = computeJobPanel(
     {
       title: job.title,
       createdAt: job.created_at,
@@ -65,4 +67,67 @@ export async function loadJobPanel(
     })),
     (events ?? []).map((e) => ({ applicationId: e.application_id, toStatus: e.to_status, changedAt: e.changed_at }))
   );
+
+  panel.history = await loadSimilarJobs(supabase, jobId, job.title, compensation?.city ?? null);
+  panel.insights = buildInsights(panel, options.internal);
+  return panel;
+}
+
+/**
+ * Vagas anteriores do mesmo cargo (título sem o nível), para comparar a
+ * pretensão desta vaga com o histórico da Ryze. Só números agregados.
+ */
+async function loadSimilarJobs(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: SupabaseClient<any>,
+  jobId: string,
+  title: string,
+  city: string | null
+): Promise<HistoryRow[]> {
+  const role = normalizeRoleTitle(title);
+  if (!role) return [];
+
+  const { data: jobs } = await supabase.from("ats_job_postings").select("id, title, created_at").neq("id", jobId);
+  const similar = (jobs ?? []).filter((j) => {
+    const other = normalizeRoleTitle(j.title);
+    return other && (other === role || other.includes(role) || role.includes(other));
+  });
+  if (similar.length === 0) return [];
+
+  const ids = similar.map((j) => j.id as string);
+  const [{ data: comps }, { data: apps }] = await Promise.all([
+    supabase.from("ats_job_compensation").select("job_posting_id, client_name, city, salary_max").in("job_posting_id", ids),
+    supabase
+      .from("ats_applications")
+      .select("job_posting_id, expected_salary, confirmed_expected_salary")
+      .in("job_posting_id", ids),
+  ]);
+  const compById = new Map((comps ?? []).map((c) => [c.job_posting_id as string, c]));
+  const norm = (c: string | null | undefined) => (c ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
+
+  return similar
+    .map((j) => {
+      const comp = compById.get(j.id);
+      const values = (apps ?? [])
+        .filter((a) => a.job_posting_id === j.id)
+        .map((a) => (a.confirmed_expected_salary ?? a.expected_salary) as number | null)
+        .filter((v): v is number => v !== null);
+      const ceiling = (comp?.salary_max as number | null) ?? null;
+      const fits = values.map((v) => ceilingFit(v, ceiling)).filter((f) => f !== "sem_dado");
+      return {
+        jobId: j.id as string,
+        title: j.title as string,
+        clientName: (comp?.client_name as string | null) ?? null,
+        city: (comp?.city as string | null) ?? null,
+        createdAt: j.created_at as string,
+        salaryMax: ceiling,
+        informed: values.length,
+        medianExpected: median(values),
+        pctAboveCeiling: fits.length ? Math.round((fits.filter((f) => f !== "dentro").length / fits.length) * 100) : null,
+        sameCity: Boolean(city) && norm(comp?.city) === norm(city),
+      } satisfies HistoryRow;
+    })
+    .filter((h) => h.informed > 0)
+    .sort((a, b) => Number(b.sameCity) - Number(a.sameCity) || b.createdAt.localeCompare(a.createdAt))
+    .slice(0, 8);
 }

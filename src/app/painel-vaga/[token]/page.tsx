@@ -33,7 +33,7 @@ export default async function PainelClientePage({ params }: { params: Promise<{ 
     .maybeSingle();
   if (!link) notFound();
 
-  const panel = await loadJobPanel(supabase, link.job_posting_id);
+  const panel = await loadJobPanel(supabase, link.job_posting_id, { internal: false });
   if (!panel) notFound();
 
   const updatedAt = new Date().toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
