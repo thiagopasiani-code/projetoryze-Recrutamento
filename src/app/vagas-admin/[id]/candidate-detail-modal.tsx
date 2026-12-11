@@ -5,6 +5,7 @@ import { X, ExternalLink, FileDown, Info, Save } from "lucide-react";
 import { Select } from "@/components/ui/select";
 import { STAGES, type KanbanApplication } from "./kanban-board";
 import { cancelScheduledRejectionEmail, updateApplicationApproach } from "../actions";
+import { WhatsAppMessages } from "./whatsapp-messages";
 import { rejectionLabel, type ApplicationStatus } from "@/lib/ats/pipeline";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -26,6 +27,8 @@ interface CandidateDetailModalProps {
   jobId: string;
   salaryMin: number | null;
   salaryMax: number | null;
+  jobTitle: string;
+  jobCity: string | null;
   onClose: () => void;
   onStatusChange: (applicationId: string, next: ApplicationStatus) => void;
   onApproachSaved: (applicationId: string, confirmed: number | null, notes: string | null) => void;
@@ -120,6 +123,8 @@ export function CandidateDetailModal({
   jobId,
   salaryMin,
   salaryMax,
+  jobTitle,
+  jobCity,
   onClose,
   onStatusChange,
   onApproachSaved,
@@ -227,6 +232,15 @@ export function CandidateDetailModal({
             cancelledAt={application.rejectionEmailCancelledAt}
           />
         )}
+
+        <WhatsAppMessages
+          key={`wa-${application.id}`}
+          name={application.name}
+          phone={application.phone}
+          status={application.pipelineStatus}
+          jobTitle={jobTitle}
+          city={jobCity}
+        />
 
         <div className="mt-6">
           <h3 className="font-display text-heading-sm font-semibold text-fg">Remuneração e disponibilidade</h3>

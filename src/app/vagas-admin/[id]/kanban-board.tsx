@@ -68,11 +68,15 @@ export function KanbanBoard({
   applications: initialApplications,
   salaryMin,
   salaryMax,
+  jobTitle,
+  jobCity,
 }: {
   jobId: string;
   applications: KanbanApplication[];
   salaryMin: number | null;
   salaryMax: number | null;
+  jobTitle: string;
+  jobCity: string | null;
 }) {
   // Estado local otimista — a troca de coluna precisa parecer instantânea;
   // `revalidatePath` na Server Action já mantém o servidor consistente, mas
@@ -341,6 +345,8 @@ export function KanbanBoard({
           jobId={jobId}
           salaryMin={salaryMin}
           salaryMax={salaryMax}
+          jobTitle={jobTitle}
+          jobCity={jobCity}
         />
       )}
     </div>

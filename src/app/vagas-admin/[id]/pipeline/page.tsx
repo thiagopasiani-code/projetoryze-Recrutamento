@@ -43,7 +43,7 @@ export default async function VagaPipelinePage({
   // Teto da vaga (tabela privada, ver 0029) — base da cor de pretensão nos cards.
   const { data: compensation } = await supabase
     .from("ats_job_compensation")
-    .select("salary_min, salary_max")
+    .select("salary_min, salary_max, city")
     .eq("job_posting_id", id)
     .maybeSingle();
 
@@ -211,6 +211,8 @@ export default async function VagaPipelinePage({
             applications={kanbanApplications}
             salaryMin={compensation?.salary_min ?? null}
             salaryMax={compensation?.salary_max ?? null}
+            jobTitle={job.title}
+            jobCity={compensation?.city ?? null}
           />
         </div>
       ) : (
