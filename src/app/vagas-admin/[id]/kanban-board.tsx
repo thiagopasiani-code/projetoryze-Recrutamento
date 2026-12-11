@@ -17,6 +17,15 @@ export interface AnswerItem {
   addedAfterApplication?: boolean;
 }
 
+export interface InterviewItem {
+  id: string;
+  title: string | null;
+  shareUrl: string | null;
+  date: string | null;
+  summary: string | null;
+  hasTranscript: boolean;
+}
+
 export interface KanbanApplication {
   id: string;
   name: string;
@@ -44,6 +53,8 @@ export interface KanbanApplication {
   source: string | null;
   recruiterNotes: string | null;
   rejectionReason: string | null;
+  /** Entrevistas do Fathom ligadas a esta candidatura (0033). */
+  interviews: InterviewItem[];
 }
 
 // Mantido para os imports existentes (ficha do candidato).

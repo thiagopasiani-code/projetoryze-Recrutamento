@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, BarChart3 } from "lucide-react";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
-import { KanbanBoard, type KanbanApplication, type AnswerItem } from "../kanban-board";
+import { KanbanBoard, type KanbanApplication, type AnswerItem, type InterviewItem } from "../kanban-board";
 import { normalizeStatus } from "@/lib/ats/pipeline";
 
 export const metadata = { title: "Pipeline — Vagas Ryze" };
@@ -64,6 +64,31 @@ export default async function VagaPipelinePage({
           .select("application_id, question_id, answer")
           .in("application_id", applicationIds)
       : { data: [] };
+
+  // Entrevistas do Fathom ligadas a cada candidatura (0033). A transcrição
+  // não vem para a tela (é longa); fica no banco para o relatório.
+  const { data: interviews } =
+    applicationIds.length > 0
+      ? await supabase
+          .from("ats_interviews")
+          .select("id, application_id, title, share_url, recording_start_time, summary_markdown, transcript_text")
+          .eq("status", "vinculada")
+          .in("application_id", applicationIds)
+          .order("recording_start_time", { ascending: false })
+      : { data: [] };
+  const interviewsByApp = new Map<string, InterviewItem[]>();
+  for (const i of interviews ?? []) {
+    const list = interviewsByApp.get(i.application_id) ?? [];
+    list.push({
+      id: i.id,
+      title: i.title,
+      shareUrl: i.share_url,
+      date: i.recording_start_time,
+      summary: i.summary_markdown,
+      hasTranscript: !!i.transcript_text,
+    });
+    interviewsByApp.set(i.application_id, list);
+  }
 
   const answerByApplicationQuestion = new Map<string, string>();
   for (const answer of answers ?? []) {
@@ -130,6 +155,7 @@ export default async function VagaPipelinePage({
         source: app.source,
         recruiterNotes: app.recruiter_notes,
         rejectionReason: app.rejection_reason,
+        interviews: interviewsByApp.get(app.id) ?? [],
       };
     })
   );

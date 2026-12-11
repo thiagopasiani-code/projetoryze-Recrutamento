@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/admin/auth";
 import { getSupabaseAdminClient } from "@/lib/supabase/admin";
 import { maybeSendRejectionEmail } from "@/lib/ats/rejection-email";
+import { fetchRecordingContent } from "@/lib/fathom/client";
 import {
   APPLICATION_STATUSES,
   NO_REJECTION_EMAIL_REASONS,
@@ -654,4 +655,68 @@ export async function revokeClientPanelLink(jobId: string): Promise<void> {
     throw new Error("Não foi possível desativar o link.");
   }
   revalidatePath(`/vagas-admin/${jobId}/painel`);
+}
+
+/**
+ * Liga à mão uma reunião do Fathom que chegou sem candidato (0033) e busca o
+ * resumo e a transcrição na API do Fathom. Se a API não responder, a ligação
+ * fica feita mesmo assim, com o link da gravação.
+ */
+export async function linkInterview(interviewId: string, applicationId: string): Promise<{ ok: boolean; message?: string }> {
+  await requireAdmin();
+  const supabase = getSupabaseAdminClient();
+
+  const { data: interview } = await supabase
+    .from("ats_interviews")
+    .select("id, recording_id")
+    .eq("id", interviewId)
+    .maybeSingle();
+  const { data: application } = await supabase
+    .from("ats_applications")
+    .select("id, job_posting_id")
+    .eq("id", applicationId)
+    .maybeSingle();
+  if (!interview || !application) {
+    return { ok: false, message: "Entrevista ou candidato não encontrado." };
+  }
+
+  const content = await fetchRecordingContent(interview.recording_id);
+  const { error } = await supabase
+    .from("ats_interviews")
+    .update({
+      application_id: application.id,
+      status: "vinculada",
+      summary_markdown: content.summary,
+      transcript_text: content.transcript,
+      linked_at: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    })
+    .eq("id", interview.id);
+
+  if (error) {
+    console.error("[admin] falha ao ligar entrevista", error);
+    return { ok: false, message: "Não foi possível ligar a entrevista." };
+  }
+
+  revalidatePath("/vagas-admin/entrevistas");
+  revalidatePath(`/vagas-admin/${application.job_posting_id}/pipeline`);
+  return {
+    ok: true,
+    message: content.summary || content.transcript ? undefined : "Ligada, mas o Fathom não devolveu o resumo. Confira a FATHOM_API_KEY.",
+  };
+}
+
+export async function ignoreInterview(interviewId: string): Promise<void> {
+  await requireAdmin();
+  const supabase = getSupabaseAdminClient();
+  const { error } = await supabase
+    .from("ats_interviews")
+    .update({ status: "ignorada", updated_at: new Date().toISOString() })
+    .eq("id", interviewId)
+    .eq("status", "pendente");
+  if (error) {
+    console.error("[admin] falha ao ignorar entrevista", error);
+    throw new Error("Não foi possível ignorar.");
+  }
+  revalidatePath("/vagas-admin/entrevistas");
 }

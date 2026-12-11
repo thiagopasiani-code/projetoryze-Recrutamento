@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Button } from "@/components/ui/button";
 import { SalaryFitBadge } from "@/components/ats/salary-fit-badge";
+import { AiMarkdown } from "@/components/ui/ai-markdown";
 import {
   AVAILABILITIES,
   BENEFITS,
@@ -244,6 +245,55 @@ export function CandidateDetailModal({
               {application.currentBenefits.map((b) => labelOf(BENEFITS, b)).join(", ")}
             </InfoItem>
           </dl>
+        </div>
+
+        <div className="mt-6">
+          <h3 className="font-display text-heading-sm font-semibold text-fg">Entrevistas (Fathom)</h3>
+          {application.interviews.length === 0 ? (
+            <p className="mt-1 text-body-sm text-fg-muted">
+              Nenhuma entrevista gravada ligada a este candidato. Para entrar sozinha, convide o candidato pelo e-mail
+              da candidatura ({application.email}).
+            </p>
+          ) : (
+            <ul className="mt-3 flex flex-col gap-3">
+              {application.interviews.map((i) => (
+                <li key={i.id} className="rounded-lg border border-border p-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-body-sm font-medium text-fg">
+                      {i.title ?? "Entrevista"}
+                      {i.date && (
+                        <span className="ml-2 font-normal text-fg-muted">
+                          {new Date(i.date).toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" })}
+                        </span>
+                      )}
+                    </span>
+                    {i.shareUrl && (
+                      <a
+                        href={i.shareUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1 text-body-sm text-accent-600 hover:underline"
+                      >
+                        Ver gravação <ExternalLink className="h-3 w-3" />
+                      </a>
+                    )}
+                  </div>
+                  {i.summary ? (
+                    <details className="mt-2">
+                      <summary className="cursor-pointer text-body-sm text-fg-muted">Resumo do Fathom</summary>
+                      <div className="mt-2">
+                        <AiMarkdown content={i.summary} />
+                      </div>
+                    </details>
+                  ) : (
+                    <p className="mt-1 text-caption text-fg-muted">
+                      {i.hasTranscript ? "Transcrição guardada, sem resumo." : "Sem resumo nem transcrição."}
+                    </p>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
 
         <ApproachForm
